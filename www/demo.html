@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Demo de gameplay</title>
+<title>Demo de gameplay (otimizada)</title>
 <style>
   :root{--bg:#0e1116;--card:#171c24;--line:#262d38;--txt:#e8ecf1;--mut:#8b96a5;--ok:#3ddc97;--warn:#f5b84a;--bad:#ff6b6b;--ac:#5b9dff}
   *{box-sizing:border-box}
@@ -46,55 +46,67 @@
 
 <div class="opc">
   <label><input type="checkbox" id="corte" checked> Enviar só o que a câmera vê</label>
-  <label>Servidor a <select id="hz"><option>10</option><option selected>20</option><option>60</option></select> ticks/s</label>
+  <label>Núcleos do servidor <select id="nuc"><option>1</option><option>2</option><option>4</option></select></label>
+  <label>Ticks/s <select id="hz"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></label>
 </div>
-<p class="rod">O servidor roda no Worker (física e IA, 8 bytes por objeto enviados, rede simulada de 35 ms). O desenho é feito pela GPU do aparelho que abrir esta página. O FPS mostrado é o do aparelho que está rodando.</p>
+<p class="rod" id="rod"></p>
 
 <script id="wk" type="text/plain">
-const VW=960,VH=540,MARG=40,CELL=40,VSC=8,PSC=8;
-let N=0,Wd=0,Hd=0,x,y,vx,vy,hz=20,corte=true,cam=[0,0],pl=[0,0],gx=0,gy=0,cont,ord,cid,big,u16,i8,u8,prox=0;
+const VW=960,VH=540,MARG=100,CELL=40,VSC=8,FAR2=1000000,AGGRO2=360000;
+let N=0,Wd=0,Hd=0,x,y,vx,vy,hz=15,corte=true,cam=[0,0],pl=[0,0],gx=0,gy=0,cells=0,cont,ord,cid,pos,big,u16,i8,sc=16,prox=0,tickNo=0;
 function init(d){
-  N=d.n;Wd=VW*d.f;Hd=VH*d.f;hz=d.hz;corte=d.corte;
+  N=d.n;Wd=VW*d.f;Hd=VH*d.f;hz=d.hz;corte=d.corte;sc=corte?16:4;
   x=new Float32Array(N);y=new Float32Array(N);vx=new Float32Array(N);vy=new Float32Array(N);
   for(let i=0;i<N;i++){x[i]=Math.random()*Wd;y[i]=Math.random()*Hd;const a=Math.random()*6.283,s=20+Math.random()*40;vx[i]=Math.cos(a)*s;vy[i]=Math.sin(a)*s;}
-  gx=Math.ceil(Wd/CELL);gy=Math.ceil(Hd/CELL);
-  cont=new Int32Array(gx*gy+1);ord=new Int32Array(N);cid=new Int32Array(N);
-  big=new ArrayBuffer(N*8+8);u16=new Uint16Array(big);i8=new Int8Array(big);u8=new Uint8Array(big);
+  gx=Math.ceil(Wd/CELL);gy=Math.ceil(Hd/CELL);cells=gx*gy;
+  cont=new Int32Array(cells+1);pos=new Int32Array(cells);ord=new Int32Array(N);cid=new Int32Array(N);
+  big=new ArrayBuffer(N*6+8);u16=new Uint16Array(big);i8=new Int8Array(big);
   pl=[Wd/2,Hd/2];cam=[Math.max(0,Wd/2-VW/2),Math.max(0,Hd/2-VH/2)];
   prox=performance.now();passo();
 }
 function passo(){
-  const t0=performance.now(),dt=1/hz,cells=gx*gy;
-  cont.fill(0);
-  for(let i=0;i<N;i++){let cx=(x[i]/CELL)|0,cy=(y[i]/CELL)|0;if(cx>=gx)cx=gx-1;if(cy>=gy)cy=gy-1;if(cx<0)cx=0;if(cy<0)cy=0;const c=cy*gx+cx;cid[i]=c;cont[c+1]++;}
-  for(let c=0;c<cells;c++)cont[c+1]+=cont[c];
-  const pos=cont.slice(0,cells);
-  for(let i=0;i<N;i++)ord[pos[cid[i]]++]=i;
+  const t0=performance.now(),dt=1/hz;
+  // grade espacial refeita a cada 2 ticks (a posição quase não muda entre eles)
+  if((tickNo&1)===0){
+    cont.fill(0);
+    for(let i=0;i<N;i++){let cx=(x[i]/CELL)|0,cy=(y[i]/CELL)|0;if(cx>=gx)cx=gx-1;if(cy>=gy)cy=gy-1;if(cx<0)cx=0;if(cy<0)cy=0;const c=cy*gx+cx;cid[i]=c;cont[c+1]++;}
+    for(let c=0;c<cells;c++)cont[c+1]+=cont[c];
+    for(let c=0;c<cells;c++)pos[c]=cont[c];
+    for(let i=0;i<N;i++)ord[pos[cid[i]]++]=i;
+  }
   const px=pl[0],py=pl[1];
   for(let i=0;i<N;i++){
+    const dx=px-x[i],dy=py-y[i],d2=dx*dx+dy*dy;
+    let st=dt;
+    if(d2>FAR2){ if(((i+tickNo)&3)!==0)continue; st=dt*4; } // longe do jogador: 1 passo a cada 4 ticks
     const c=cid[i];let sx=0,sy=0;const ini=cont[c],fim=Math.min(cont[c+1],ini+6);
     for(let k=ini;k<fim;k++){const j=ord[k];if(j===i)continue;sx+=x[i]-x[j];sy+=y[i]-y[j];}
     let ax=sx*0.8,ay=sy*0.8;
-    const dx=px-x[i],dy=py-y[i],d2=dx*dx+dy*dy;
-    if(d2<360000&&d2>1){const d=Math.sqrt(d2);ax+=dx/d*120;ay+=dy/d*120;}else{ax+=(Math.random()-.5)*60;ay+=(Math.random()-.5)*60;}
-    let nvx=(vx[i]+ax*dt)*0.985,nvy=(vy[i]+ay*dt)*0.985;
+    if(d2<AGGRO2&&d2>1){const d=Math.sqrt(d2);ax+=dx/d*120;ay+=dy/d*120;}else{ax+=(Math.random()-.5)*60;ay+=(Math.random()-.5)*60;}
+    let nvx=(vx[i]+ax*st)*0.985,nvy=(vy[i]+ay*st)*0.985;
     const s2=nvx*nvx+nvy*nvy;if(s2>6400){const k=80/Math.sqrt(s2);nvx*=k;nvy*=k;}
     vx[i]=nvx;vy[i]=nvy;
-    let nx=x[i]+nvx*dt,ny=y[i]+nvy*dt;
+    let nx=x[i]+nvx*st,ny=y[i]+nvy*st;
     if(nx<0){nx=0;vx[i]=-nvx;}else if(nx>=Wd){nx=Wd-1;vx[i]=-nvx;}
     if(ny<0){ny=0;vy[i]=-nvy;}else if(ny>=Hd){ny=Hd-1;vy[i]=-nvy;}
     x[i]=nx;y[i]=ny;
   }
-  const tSim=performance.now()-t0;
-  let cnt=0;const x0=cam[0]-MARG,x1=cam[0]+VW+MARG,y0=cam[1]-MARG,y1=cam[1]+VH+MARG;
+  tickNo++;
+  // empacotar: 6 bytes por objeto, posição relativa à câmera, tipo nos bits altos
+  let cnt=0;
+  const ox=corte?cam[0]-MARG:0,oy=corte?cam[1]-MARG:0;
+  const x0=cam[0]-MARG,x1=cam[0]+VW+MARG,y0=cam[1]-MARG,y1=cam[1]+VH+MARG;
   for(let i=0;i<N;i++){
-    if(corte&&(x[i]<x0||x[i]>x1||y[i]<y0||y[i]>y1))continue;
-    const b=cnt*4;u16[b]=x[i]*PSC;u16[b+1]=y[i]*PSC;
-    i8[cnt*8+4]=vx[i]*dt*VSC;i8[cnt*8+5]=vy[i]*dt*VSC;u8[cnt*8+6]=i&3;u8[cnt*8+7]=0;cnt++;
+    const xi=x[i],yi=y[i];
+    if(corte&&(xi<x0||xi>x1||yi<y0||yi>y1))continue;
+    const t=i&3,b=cnt*3;
+    u16[b]=(((xi-ox)*sc)|0)|((t&1)<<15);
+    u16[b+1]=(((yi-oy)*sc)|0)|((t>>1)<<15);
+    i8[cnt*6+4]=vx[i]*dt*VSC;i8[cnt*6+5]=vy[i]*dt*VSC;cnt++;
   }
   const tick=performance.now()-t0;
-  const out=big.slice(0,cnt*8);
-  postMessage({buf:out,cnt:cnt,total:N,tick:tick},[out]);
+  const out=big.slice(0,cnt*6);
+  postMessage({buf:out,cnt:cnt,tick:tick,ox:ox,oy:oy,sc:sc},[out]);
   prox+=1000/hz;const now=performance.now();if(prox<now-3000/hz)prox=now;
   setTimeout(passo,Math.max(0,prox-now));
 }
@@ -110,92 +122,106 @@ const TIPOS = {
   ultra:  { nome: 'Ultra',  n: 250000, f: 4 }
 };
 const Q = new URLSearchParams(location.search);
-let cfg = { tipo: TIPOS[Q.get('tipo')] ? Q.get('tipo') : 'leve', hz: Number(Q.get('hz')) || 20, corte: Q.get('corte') !== '0' };
+const HC = navigator.hardwareConcurrency || 2;
+const NUC_PADRAO = Math.max(1, Math.min(4, HC - 1));
+let cfg = {
+  tipo: TIPOS[Q.get('tipo')] ? Q.get('tipo') : 'leve',
+  hz: Number(Q.get('hz')) || 15,
+  corte: Q.get('corte') !== '0',
+  nuc: Number(Q.get('nuc')) || NUC_PADRAO
+};
 if (Q.get('nota')) document.getElementById('nota').textContent = Q.get('nota');
 const $ = id => document.getElementById(id);
 
-// ---------- WebGL ----------
+// ---------- WebGL (resolução nativa da tela, bordas suavizadas) ----------
 const cv = $('c');
-const gl = cv.getContext('webgl2', { antialias: false });
+const gl = cv.getContext('webgl2', { antialias: Q.get('aa') === '1' });
 const VS = `#version 300 es
-in vec2 a_c; in vec2 a_pos; in vec2 a_vel; in float a_tp;
-uniform vec2 u_cam; uniform vec2 u_vp; uniform float u_k; uniform float u_size;
+in vec2 a_c; in vec2 a_pos; in vec2 a_vel;
+uniform vec2 u_org; uniform float u_sc; uniform vec2 u_cam; uniform vec2 u_vp;
+uniform float u_k; uniform float u_size; uniform float u_player;
 out vec3 v_col; out vec2 v_c;
 vec3 pal(float t){
   if(t<0.5) return vec3(.35,.80,1.);
   if(t<1.5) return vec3(1.,.55,.30);
   if(t<2.5) return vec3(.60,.95,.45);
-  if(t<3.5) return vec3(.85,.50,1.);
-  return vec3(1.);
+  return vec3(.85,.50,1.);
 }
 void main(){
-  vec2 w = a_pos/8.0 + a_vel/8.0*u_k;
+  float tx = floor(a_pos.x/32768.0), ty = floor(a_pos.y/32768.0);
+  vec2 q = a_pos - vec2(tx,ty)*32768.0;
+  vec2 w = u_org + q/u_sc + a_vel/8.0*u_k;
   vec2 p = (w - u_cam)/u_vp*2.0 - 1.0; p.y = -p.y;
   vec2 s = a_c*u_size/u_vp*2.0;
   gl_Position = vec4(p + vec2(s.x,-s.y),0.,1.);
-  v_col = pal(a_tp); v_c = a_c;
+  v_col = u_player > 0.5 ? vec3(1.) : pal(tx + 2.0*ty);
+  v_c = a_c;
 }`;
 const FS = `#version 300 es
 precision mediump float;
 in vec3 v_col; in vec2 v_c; out vec4 o;
-void main(){ float d = length(v_c); o = vec4(v_col*(1.0-0.45*d),1.); }`;
-let prog, vaoE, bufE, vaoP, bufP, loc = {};
+void main(){ float d = length(v_c); float a = 1.0 - smoothstep(0.62, 1.0, d); if(a<=0.0) discard; o = vec4(v_col*(1.0-0.40*d)*a, a); }`;
+let prog, quadBuf, loc = {}, unidades = [], jog = null;
 function sh(t, s) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; }
 function prepararGL() {
   prog = gl.createProgram();
   gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
   gl.linkProgram(prog);
   if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
-  ['a_c', 'a_pos', 'a_vel', 'a_tp'].forEach(n => loc[n] = gl.getAttribLocation(prog, n));
-  ['u_cam', 'u_vp', 'u_k', 'u_size'].forEach(n => loc[n] = gl.getUniformLocation(prog, n));
-  const tri = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tri);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, 0, 1]), gl.STATIC_DRAW);
-  function vao(buf) {
-    const v = gl.createVertexArray(); gl.bindVertexArray(v);
-    gl.bindBuffer(gl.ARRAY_BUFFER, tri); gl.enableVertexAttribArray(loc.a_c); gl.vertexAttribPointer(loc.a_c, 2, gl.FLOAT, false, 0, 0);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    gl.enableVertexAttribArray(loc.a_pos); gl.vertexAttribPointer(loc.a_pos, 2, gl.UNSIGNED_SHORT, false, 8, 0); gl.vertexAttribDivisor(loc.a_pos, 1);
-    gl.enableVertexAttribArray(loc.a_vel); gl.vertexAttribPointer(loc.a_vel, 2, gl.BYTE, false, 8, 4); gl.vertexAttribDivisor(loc.a_vel, 1);
-    gl.enableVertexAttribArray(loc.a_tp); gl.vertexAttribPointer(loc.a_tp, 1, gl.UNSIGNED_BYTE, false, 8, 6); gl.vertexAttribDivisor(loc.a_tp, 1);
-    return v;
-  }
-  bufE = gl.createBuffer(); vaoE = vao(bufE);
-  bufP = gl.createBuffer(); vaoP = vao(bufP);
+  ['a_c', 'a_pos', 'a_vel'].forEach(n => loc[n] = gl.getAttribLocation(prog, n));
+  ['u_org', 'u_sc', 'u_cam', 'u_vp', 'u_k', 'u_size', 'u_player'].forEach(n => loc[n] = gl.getUniformLocation(prog, n));
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  quadBuf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+  jog = novaUnidade(null);
+}
+function novaUnidade(worker) {
+  const buf = gl.createBuffer();
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.enableVertexAttribArray(loc.a_c); gl.vertexAttribPointer(loc.a_c, 2, gl.FLOAT, false, 0, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.enableVertexAttribArray(loc.a_pos); gl.vertexAttribPointer(loc.a_pos, 2, gl.UNSIGNED_SHORT, false, 6, 0); gl.vertexAttribDivisor(loc.a_pos, 1);
+  gl.enableVertexAttribArray(loc.a_vel); gl.vertexAttribPointer(loc.a_vel, 2, gl.BYTE, false, 6, 4); gl.vertexAttribDivisor(loc.a_vel, 1);
   gl.bindVertexArray(null);
+  return { worker, buf, vao, cnt: 0, ox: 0, oy: 0, sc: 16, tApply: 0, ult: 0, periodo: 1000 / cfg.hz };
 }
+function ajustarResolucao() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.min(1920, Math.max(640, Math.round(cv.clientWidth * dpr)));
+  const h = Math.round(w * 9 / 16);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+}
+addEventListener('resize', ajustarResolucao);
 
-// ---------- servidor (Worker) ----------
-let worker = null, cnt = 0, tApply = 0, periodo = 50, ultChegada = 0;
-let jan = { t0: 0, bytes: 0, pk: 0, tick: 0, objs: 0, total: 0 };
-let fr = { t0: 0, n: 0 }, ultStats = { fps: 0, carga: 0, mbps: 0, hzReal: 0, vis: 0, total: 0 };
-
+// ---------- servidor: vários Workers, cada um com uma fatia dos objetos ----------
+let jan, fr, ultFps = 0;
+function zeraJan(T, K) { jan = { t0: performance.now(), bytes: 0, pk: 0, ticks: new Float64Array(K), pks: new Int32Array(K), objs: 0, T: T }; }
 function iniciar() {
-  if (worker) worker.terminate();
-  const T = TIPOS[cfg.tipo];
+  unidades.forEach(u => { u.worker.terminate(); gl.deleteBuffer(u.buf); });
+  unidades = [];
+  const T = TIPOS[cfg.tipo], K = cfg.nuc;
   const url = URL.createObjectURL(new Blob([$('wk').textContent], { type: 'text/javascript' }));
-  worker = new Worker(url);
-  cnt = 0; ultChegada = 0; periodo = 1000 / cfg.hz;
-  jan = { t0: performance.now(), bytes: 0, pk: 0, tick: 0, objs: 0, total: T.n };
-  fr = { t0: performance.now(), n: 0 };
-  worker.onmessage = e => {
-    const d = e.data;
-    setTimeout(() => aplicar(d), REDE_MS); // rede simulada
-  };
-  worker.postMessage({ init: { n: T.n, f: T.f, hz: cfg.hz, corte: cfg.corte } });
+  for (let k = 0; k < K; k++) {
+    const w = new Worker(url), u = novaUnidade(w);
+    w.onmessage = e => { const d = e.data; setTimeout(() => aplicar(u, k, d), REDE_MS); };
+    w.postMessage({ init: { n: Math.ceil(T.n / K), f: T.f, hz: cfg.hz, corte: cfg.corte } });
+    unidades.push(u);
+  }
+  zeraJan(T, K); fr = { t0: performance.now(), n: 0 };
   document.querySelectorAll('#tipos button').forEach(b => b.classList.toggle('on', b.dataset.t === cfg.tipo));
-  $('corte').checked = cfg.corte; $('hz').value = String(cfg.hz);
+  $('corte').checked = cfg.corte; $('hz').value = String(cfg.hz); $('nuc').value = String(cfg.nuc);
 }
-function aplicar(d) {
+function aplicar(u, k, d) {
+  if (!unidades.includes(u)) return;
   const agora = performance.now();
-  if (ultChegada) periodo = periodo * 0.8 + (agora - ultChegada) * 0.2;
-  ultChegada = agora; tApply = agora;
-  cnt = d.cnt;
-  gl.bindBuffer(gl.ARRAY_BUFFER, bufE);
+  if (u.ult) u.periodo = u.periodo * 0.8 + (agora - u.ult) * 0.2;
+  u.ult = agora; u.tApply = agora; u.cnt = d.cnt; u.ox = d.ox; u.oy = d.oy; u.sc = d.sc;
+  gl.bindBuffer(gl.ARRAY_BUFFER, u.buf);
   gl.bufferData(gl.ARRAY_BUFFER, d.buf, gl.DYNAMIC_DRAW);
-  jan.bytes += d.buf.byteLength; jan.pk++; jan.tick += d.tick; jan.objs += d.cnt; jan.total = d.total;
+  jan.bytes += d.buf.byteLength; jan.pk++; jan.ticks[k] += d.tick; jan.pks[k]++; jan.objs += d.cnt;
 }
 
-// ---------- jogador e câmera (no aparelho, sem espera) ----------
+// ---------- jogador e câmera ----------
 let cam = [0, 0], pl = [0, 0];
 function mover(t) {
   const T = TIPOS[cfg.tipo], Wd = VW * T.f, Hd = VH * T.f;
@@ -204,10 +230,10 @@ function mover(t) {
   cam = [Math.min(Math.max(cx - VW / 2, 0), Wd - VW), Math.min(Math.max(cy - VH / 2, 0), Hd - VH)];
   pl = [cx + 200 * Math.sin(t * 0.9), cy + 110 * Math.cos(t * 0.7)];
 }
-setInterval(() => { if (worker) worker.postMessage({ cam: cam.slice(), pl: pl.slice() }); }, 50);
+setInterval(() => { unidades.forEach(u => u.worker.postMessage({ cam: cam.slice(), pl: pl.slice() })); }, 50);
 
 // ---------- laço de desenho ----------
-const bufJog = new ArrayBuffer(8), jv16 = new Uint16Array(bufJog), jv8 = new Int8Array(bufJog), ju8 = new Uint8Array(bufJog);
+const bufJog = new ArrayBuffer(6), jv16 = new Uint16Array(bufJog), jv8 = new Int8Array(bufJog);
 function quadro(ms) {
   const t = ms / 1000;
   mover(t);
@@ -215,51 +241,65 @@ function quadro(ms) {
   gl.clearColor(0.043, 0.059, 0.082, 1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.useProgram(prog);
   gl.uniform2f(loc.u_cam, cam[0], cam[1]); gl.uniform2f(loc.u_vp, VW, VH);
-  const k = Math.min(1.5, Math.max(0, (performance.now() - tApply) / periodo));
-  gl.uniform1f(loc.u_k, k);
-  if (cnt > 0) { gl.bindVertexArray(vaoE); gl.uniform1f(loc.u_size, 5); gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, cnt); }
-  jv16[0] = pl[0] * 8; jv16[1] = pl[1] * 8; jv8[4] = 0; jv8[5] = 0; ju8[6] = 4; ju8[7] = 0;
-  gl.bindBuffer(gl.ARRAY_BUFFER, bufP); gl.bufferData(gl.ARRAY_BUFFER, bufJog, gl.DYNAMIC_DRAW);
-  gl.bindVertexArray(vaoP); gl.uniform1f(loc.u_size, 14); gl.drawArraysInstanced(gl.TRIANGLES, 0, 3, 1);
+  gl.uniform1f(loc.u_size, 3.6); gl.uniform1f(loc.u_player, 0);
+  const agora = performance.now();
+  for (const u of unidades) {
+    if (u.cnt <= 0) continue;
+    gl.uniform2f(loc.u_org, u.ox, u.oy); gl.uniform1f(loc.u_sc, u.sc);
+    gl.uniform1f(loc.u_k, Math.min(1.5, Math.max(0, (agora - u.tApply) / u.periodo)));
+    gl.bindVertexArray(u.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, u.cnt);
+  }
+  jv16[0] = pl[0] * 4; jv16[1] = pl[1] * 4; jv8[2 * 2] = 0; jv8[5] = 0;
+  gl.bindBuffer(gl.ARRAY_BUFFER, jog.buf); gl.bufferData(gl.ARRAY_BUFFER, bufJog, gl.DYNAMIC_DRAW);
+  gl.uniform2f(loc.u_org, 0, 0); gl.uniform1f(loc.u_sc, 4); gl.uniform1f(loc.u_k, 0);
+  gl.uniform1f(loc.u_size, 9); gl.uniform1f(loc.u_player, 1);
+  gl.bindVertexArray(jog.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
   gl.bindVertexArray(null);
 
   fr.n++;
   const dt = performance.now() - fr.t0;
-  if (dt >= 1000) { ultStats.fps = fr.n * 1000 / dt; fr = { t0: performance.now(), n: 0 }; atualizarHud(); }
+  if (dt >= 1000) { ultFps = fr.n * 1000 / dt; fr = { t0: performance.now(), n: 0 }; atualizarHud(); }
   requestAnimationFrame(quadro);
 }
 
 function classe(v, bom, meio) { return v >= bom ? 'ok' : (v >= meio ? 'warn' : 'bad'); }
 function atualizarHud() {
   const agora = performance.now(), sec = Math.max(0.001, (agora - jan.t0) / 1000);
-  const T = TIPOS[cfg.tipo];
-  const hzReal = jan.pk / sec;
-  const tickMs = jan.pk ? jan.tick / jan.pk : 0;
+  const T = TIPOS[cfg.tipo], K = cfg.nuc;
+  let tickMs = 0, hzReal = 0;
+  for (let k = 0; k < K; k++) {
+    if (jan.pks[k]) tickMs = Math.max(tickMs, jan.ticks[k] / jan.pks[k]);
+    hzReal += jan.pks[k] / sec;
+  }
+  hzReal /= K;
   const carga = tickMs / (1000 / cfg.hz) * 100;
   const mbps = jan.bytes * 8 / 1e6 / sec;
-  const vis = jan.pk ? jan.objs / jan.pk : 0;
-  const semCorte = T.n * 8 * cfg.hz * 8 / 1e6;
-  jan = { t0: agora, bytes: 0, pk: 0, tick: 0, objs: 0, total: T.n };
+  const ciclos = Math.max(1, jan.pk / K);
+  const vis = jan.objs / ciclos;
+  const semCorte = T.n * 6 * cfg.hz * 8 / 1e6;
+  zeraJan(T, K);
 
-  const fps = ultStats.fps;
+  const fps = ultFps;
   $('selo').textContent = T.nome + ' · ' + fps.toFixed(0) + ' FPS';
   $('fps').textContent = fps.toFixed(0); $('fps').className = 'v ' + classe(fps, 55, 30);
-  $('fpsd').textContent = fps >= 55 ? 'liso' : (fps >= 30 ? 'jogável (30+)' : 'abaixo de 30');
+  $('fpsd').textContent = (fps >= 55 ? 'liso' : (fps >= 30 ? 'jogável (30+)' : 'abaixo de 30')) + ' · ' + cv.width + 'x' + cv.height;
   const cp = Math.min(100, carga);
   $('carga').textContent = carga.toFixed(0) + '%'; $('carga').className = 'v ' + (carga < 70 ? 'ok' : (carga < 100 ? 'warn' : 'bad'));
   $('barra').style.width = cp + '%'; $('barra').style.background = carga < 70 ? 'var(--ok)' : (carga < 100 ? 'var(--warn)' : 'var(--bad)');
-  $('cargad').textContent = tickMs.toFixed(1) + ' ms por tick · ' + hzReal.toFixed(0) + '/' + cfg.hz + ' ticks/s';
+  $('cargad').textContent = tickMs.toFixed(1) + ' ms por tick · ' + hzReal.toFixed(0) + '/' + cfg.hz + ' ticks/s · ' + K + ' núcleo(s)';
   $('mbps').textContent = mbps.toFixed(1) + ' Mbps'; $('mbps').className = 'v ' + (mbps <= 20 ? 'ok' : (mbps <= 40 ? 'warn' : 'bad'));
-  $('mbpsd').textContent = (vis * 8 / 1024).toFixed(0) + ' KB por tick' + (cfg.corte ? ' · sem o corte: ' + semCorte.toFixed(0) + ' Mbps' : ' · SEM corte');
+  const gbh = mbps / 8 * 3600 / 1000;
+  $('mbpsd').textContent = (vis * 6 / 1024).toFixed(0) + ' KB por tick · ' + gbh.toFixed(1) + ' GB/hora' + (cfg.corte ? ' · sem o corte: ' + semCorte.toFixed(0) + ' Mbps' : ' · SEM corte');
   $('obj').textContent = Math.round(vis).toLocaleString('pt-BR');
   $('objd').textContent = 'desenhados de ' + T.n.toLocaleString('pt-BR') + ' no mundo';
 
-  let v = [];
+  const v = [];
   if (carga >= 100) v.push('<span class="bad">Servidor não segura ' + cfg.hz + ' ticks/s (fez ' + hzReal.toFixed(0) + ').</span>');
   else v.push('<span class="ok">Servidor com folga (' + (100 - carga).toFixed(0) + '%).</span>');
-  if (mbps > 20) v.push('<span class="bad">Rede pesada para 4G/Wi-Fi comum.</span>'); else v.push('<span class="ok">Rede leve.</span>');
+  v.push(mbps > 20 ? '<span class="bad">Rede pesada para 4G/Wi-Fi comum.</span>' : '<span class="ok">Rede leve.</span>');
   v.push('<span class="' + classe(fps, 55, 30) + '">Desenho ' + (fps >= 55 ? 'liso' : (fps >= 30 ? 'jogável' : 'engasgando')) + '.</span>');
   $('ver').innerHTML = v.join(' ');
+  $('rod').textContent = 'Servidor: ' + K + ' Worker(s) de ' + HC + ' núcleos do aparelho, física e IA, 6 bytes por objeto, rede simulada de ' + REDE_MS + ' ms. Desenho na GPU em resolução nativa (' + cv.width + 'x' + cv.height + ') com bordas suavizadas.';
 }
 
 // ---------- controles ----------
@@ -271,11 +311,12 @@ Object.keys(TIPOS).forEach(k => {
 });
 $('corte').onchange = e => { cfg.corte = e.target.checked; iniciar(); };
 $('hz').onchange = e => { cfg.hz = Number(e.target.value); iniciar(); };
+$('nuc').onchange = e => { cfg.nuc = Number(e.target.value); iniciar(); };
 
 if (!gl) {
   $('ver').innerHTML = '<span class="bad">Este aparelho não liberou WebGL2.</span>';
 } else {
-  try { prepararGL(); iniciar(); requestAnimationFrame(quadro); }
+  try { prepararGL(); ajustarResolucao(); iniciar(); requestAnimationFrame(quadro); }
   catch (e) { $('ver').innerHTML = '<span class="bad">Erro: ' + e.message + '</span>'; }
 }
 </script>
