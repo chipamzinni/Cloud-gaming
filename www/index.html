@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Central de jogos</title>
+<style>
+  :root{--bg:#0e1116;--card:#171c24;--line:#262d38;--txt:#e8ecf1;--mut:#8b96a5;--ok:#3ddc97;--warn:#f5b84a;--ac:#5b9dff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.45 system-ui,sans-serif;padding:16px;max-width:560px;margin-inline:auto}
+  h1{font-size:22px;margin:4px 0 2px}
+  h2{font-size:15px;margin:26px 0 8px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+  p.sub{margin:0;color:var(--mut);font-size:14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+  .row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+  .nome{font-weight:600}
+  .end{color:var(--mut);font-size:12px;word-break:break-all}
+  .ping{font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+  .ping.ok{color:var(--ok)} .ping.off{color:var(--warn)}
+  .best{outline:2px solid var(--ok)}
+  button,.btn{font:inherit;border:0;border-radius:10px;padding:12px 14px;background:var(--ac);color:#06101f;font-weight:700;text-decoration:none;display:inline-block;text-align:center;cursor:pointer}
+  button.sec,.btn.sec{background:#2a3340;color:var(--txt)}
+  button.mini{padding:6px 10px;font-size:13px}
+  .full{width:100%}
+  input{width:100%;font:inherit;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0e1116;color:var(--txt);margin-bottom:8px}
+  .acoes{display:flex;gap:8px;margin:10px 0}
+  .acoes>*{flex:1}
+  .nota{font-size:12.5px;color:var(--mut);margin:6px 0 0}
+  .vazio{color:var(--mut);font-size:14px;text-align:center;padding:10px}
+</style>
+</head>
+<body>
+<h1>Central de jogos</h1>
+<p class="sub">Leves nos seus servidores, pesados nos serviços de nuvem.</p>
+
+<h2>Meus servidores (jogos leves e retrô)</h2>
+<div id="lista"></div>
+<div class="acoes">
+  <button id="testar" class="sec">Testar ping</button>
+  <button id="melhor">Jogar no melhor</button>
+</div>
+<p class="nota" id="status"></p>
+
+<div class="card">
+  <input id="n" placeholder="Nome (ex.: Oracle SP)">
+  <input id="e" placeholder="Endereço (ex.: http://123.45.67.89:8080)" inputmode="url" autocapitalize="off">
+  <input id="s" placeholder="Senha do servidor (a que aparece no terminal)" autocapitalize="off">
+  <button id="add" class="full sec">Adicionar servidor</button>
+</div>
+
+<h2>Jogos pesados (GPU de verdade, em serviços grátis)</h2>
+<div class="card">
+  <div class="row"><div><div class="nome">GeForce NOW</div><div class="end">Plano grátis: fila, anúncios e sessões limitadas. Você precisa ter o jogo.</div></div>
+  <a class="btn" href="https://play.geforcenow.com" target="_blank" rel="noopener">Abrir</a></div>
+</div>
+<div class="card">
+  <div class="row"><div><div class="nome">Xbox Cloud Gaming</div><div class="end">Grátis só para alguns jogos gratuitos, como Fortnite.</div></div>
+  <a class="btn" href="https://www.xbox.com/play" target="_blank" rel="noopener">Abrir</a></div>
+</div>
+<div class="card">
+  <div class="row"><div><div class="nome">Amazon Luna</div><div class="end">Com Amazon Prime. Confira se existe no seu país.</div></div>
+  <a class="btn" href="https://luna.amazon.com" target="_blank" rel="noopener">Abrir</a></div>
+</div>
+<p class="nota">Disponibilidade e limites mudam. Confira no site de cada serviço.</p>
+
+<script>
+const CHAVE = 'central_servidores_v1';
+let servidores = [];
+let medidas = {}; // índice -> ms ou null
+
+function carregar() {
+  try { servidores = JSON.parse(localStorage.getItem(CHAVE) || '[]'); } catch (e) { servidores = []; }
+  if (!Array.isArray(servidores)) servidores = [];
+}
+function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(servidores)); } catch (e) {} }
+
+function limpaEndereco(v) {
+  v = v.trim().replace(/\/+$/, '');
+  if (!/^https?:\/\//i.test(v)) v = 'http://' + v;
+  return v;
+}
+function linkJogo(s) { return s.end + '/?k=' + encodeURIComponent(s.senha || ''); }
+
+function desenhar() {
+  const el = document.getElementById('lista');
+  el.innerHTML = '';
+  if (!servidores.length) {
+    el.innerHTML = '<div class="card vazio">Nenhum servidor ainda. Adicione o seu abaixo.</div>';
+    return;
+  }
+  const validos = Object.entries(medidas).filter(([, v]) => v != null).sort((a, b) => a[1] - b[1]);
+  const melhorIdx = validos.length ? Number(validos[0][0]) : -1;
+  servidores.forEach((s, i) => {
+    const m = medidas[i];
+    const d = document.createElement('div');
+    d.className = 'card' + (i === melhorIdx ? ' best' : '');
+    const txt = m === undefined ? 'sem teste' : (m === null ? 'sem resposta' : Math.round(m) + ' ms');
+    const cls = m === undefined ? '' : (m === null ? 'off' : 'ok');
+    d.innerHTML = '<div class="row"><div><div class="nome"></div><div class="end"></div></div><div class="ping ' + cls + '">' + txt + '</div></div>' +
+      '<div class="acoes"><a class="btn">Jogar</a><button class="sec mini rm">Remover</button></div>';
+    d.querySelector('.nome').textContent = s.nome || 'Servidor ' + (i + 1);
+    d.querySelector('.end').textContent = s.end;
+    d.querySelector('a').href = linkJogo(s);
+    d.querySelector('.rm').onclick = () => { servidores.splice(i, 1); medidas = {}; salvar(); desenhar(); };
+    el.appendChild(d);
+  });
+}
+
+// mede o tempo até o servidor responder qualquer coisa (mesmo "senha inválida")
+async function pingar(s) {
+  const tempos = [];
+  for (let k = 0; k < 3; k++) {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    const t0 = performance.now();
+    try {
+      await fetch(s.end + '/ping?x=' + Math.random(), { mode: 'no-cors', cache: 'no-store', signal: ctl.signal });
+      tempos.push(performance.now() - t0);
+    } catch (e) { /* sem resposta */ }
+    clearTimeout(t);
+  }
+  if (!tempos.length) return null;
+  tempos.sort((a, b) => a - b);
+  return tempos[Math.floor(tempos.length / 2)]; // mediana
+}
+
+async function testar() {
+  const st = document.getElementById('status');
+  if (!servidores.length) { st.textContent = 'Adicione um servidor primeiro.'; return null; }
+  st.textContent = 'Testando…';
+  medidas = {};
+  await Promise.all(servidores.map(async (s, i) => { medidas[i] = await pingar(s); }));
+  desenhar();
+  const vivos = Object.entries(medidas).filter(([, v]) => v != null).sort((a, b) => a[1] - b[1]);
+  if (!vivos.length) {
+    st.textContent = 'Nenhum servidor respondeu. Confira se ele está ligado e se a porta está liberada.';
+    return null;
+  }
+  const i = Number(vivos[0][0]);
+  st.textContent = 'Melhor: ' + (servidores[i].nome || 'Servidor ' + (i + 1)) + ' (' + Math.round(vivos[0][1]) + ' ms)';
+  return i;
+}
+
+document.getElementById('testar').onclick = testar;
+document.getElementById('melhor').onclick = async () => {
+  const i = await testar();
+  if (i !== null) window.location.href = linkJogo(servidores[i]);
+};
+document.getElementById('add').onclick = () => {
+  const n = document.getElementById('n'), e = document.getElementById('e'), s = document.getElementById('s');
+  if (!e.value.trim()) { document.getElementById('status').textContent = 'Preencha o endereço do servidor.'; return; }
+  servidores.push({ nome: n.value.trim(), end: limpaEndereco(e.value), senha: s.value.trim() });
+  n.value = e.value = s.value = '';
+  medidas = {};
+  salvar(); desenhar();
+  document.getElementById('status').textContent = '';
+};
+
+carregar(); desenhar();
+</script>
+</body>
+</html>
