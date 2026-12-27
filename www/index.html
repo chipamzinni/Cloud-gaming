@@ -48,6 +48,14 @@
   <button id="add" class="full sec">Adicionar servidor</button>
 </div>
 
+<h2>Teste de jogos (neste celular)</h2>
+<p class="nota" style="margin:0 0 10px">Simula física, IA e desenho de cada tipo de jogo e mostra os quadros por segundo que o aparelho aguenta. Não mostra imagem, só mede.</p>
+<div id="jogosTeste"></div>
+<div class="acoes">
+  <button id="rodaTudo" class="full">Testar todos</button>
+</div>
+<p class="nota" id="statusTeste"></p>
+
 <h2>Jogos pesados (GPU de verdade, em serviços grátis)</h2>
 <div class="card">
   <div class="row"><div><div class="nome">GeForce NOW</div><div class="end">Plano grátis: fila, anúncios e sessões limitadas. Você precisa ter o jogo.</div></div>
@@ -155,6 +163,139 @@ document.getElementById('add').onclick = () => {
   salvar(); desenhar();
   document.getElementById('status').textContent = '';
 };
+
+// ---------- Teste de jogos (roda num Worker, não trava a tela) ----------
+const TIPOS = [
+  { id: 'leve',   nome: 'Leve',   desc: 'Retrô, 2D simples',            objs: 500,    frac: 1.0  },
+  { id: 'medio',  nome: 'Médio',  desc: 'Jogo 3D simples',              objs: 8000,   frac: 1.0  },
+  { id: 'pesado', nome: 'Pesado', desc: 'Mundo grande, muita coisa',    objs: 60000,  frac: 0.2  },
+  { id: 'ultra',  nome: 'Ultra',  desc: 'Pesadíssimo, estilo AAA',      objs: 250000, frac: 0.05 }
+];
+
+const CODIGO_WORKER = `
+const W = 640, H = 360;
+function rodar(objs, frac, ms) {
+  const n = Math.max(200, Math.floor(objs * frac));
+  const x = new Float32Array(n), y = new Float32Array(n), vx = new Float32Array(n), vy = new Float32Array(n);
+  for (let i = 0; i < n; i++) { x[i] = Math.random() * W; y[i] = Math.random() * H; vx[i] = Math.random() * 2 - 1; vy[i] = Math.random() * 2 - 1; }
+  const G = 32, cw = W / G, ch = H / G, cel = G * G;
+  const cont = new Int32Array(cel + 1), ord = new Int32Array(n), cid = new Int32Array(n);
+  const fb = new Uint32Array(W * H), zb = new Float32Array(W * H);
+  const alvoX = W / 2, alvoY = H / 2;
+  function quadro() {
+    // simulação: grade espacial + colisão + IA
+    cont.fill(0);
+    for (let i = 0; i < n; i++) {
+      let cx = (x[i] / cw) | 0, cy = (y[i] / ch) | 0;
+      if (cx < 0) cx = 0; else if (cx >= G) cx = G - 1;
+      if (cy < 0) cy = 0; else if (cy >= G) cy = G - 1;
+      const c = cy * G + cx; cid[i] = c; cont[c + 1]++;
+    }
+    for (let c = 0; c < cel; c++) cont[c + 1] += cont[c];
+    const pos = cont.slice(0, cel);
+    for (let i = 0; i < n; i++) ord[pos[cid[i]]++] = i;
+    for (let i = 0; i < n; i++) {
+      const c = cid[i];
+      let viz = 0, px = 0, py = 0;
+      const ini = cont[c], fim = Math.min(cont[c + 1], ini + 6);
+      for (let k = ini; k < fim; k++) {
+        const j = ord[k]; if (j === i) continue;
+        px += x[i] - x[j]; py += y[i] - y[j]; viz++;
+      }
+      let ax = viz ? px * 0.001 : 0, ay = viz ? py * 0.001 : 0;
+      ax += (alvoX - x[i]) * 0.00002; ay += (alvoY - y[i]) * 0.00002; // IA: seguir alvo
+      vx[i] = (vx[i] + ax) * 0.999; vy[i] = (vy[i] + ay) * 0.999;
+      x[i] += vx[i]; y[i] += vy[i];
+      if (x[i] < 0 || x[i] >= W) { vx[i] = -vx[i]; x[i] = x[i] < 0 ? 0 : W - 1; }
+      if (y[i] < 0 || y[i] >= H) { vy[i] = -vy[i]; y[i] = y[i] < 0 ? 0 : H - 1; }
+    }
+    // desenho por software: cada objeto vira um triângulo 10x10 com profundidade e sombreamento
+    fb.fill(0xff101010); zb.fill(1e9);
+    for (let i = 0; i < n; i++) {
+      const px = x[i] | 0, py = y[i] | 0, z = (i * 7919 % 1000) + vx[i];
+      const base = (i * 2654435761) >>> 8;
+      for (let dy = 0; dy < 10; dy++) {
+        const yy = py + dy; if (yy >= H) break;
+        const b = yy * W, larg = dy + 1;
+        for (let dx = 0; dx < larg; dx++) {
+          const xx = px + dx; if (xx >= W) break;
+          const k = b + xx;
+          if (z < zb[k]) {
+            zb[k] = z;
+            const l = 0.35 + 0.65 * Math.sqrt((dx + 1) / larg) * (1 - dy * 0.04);
+            const r = ((base & 255) * l) | 0, g = (((base >> 8) & 255) * l) | 0, bl = (((base >> 16) & 255) * l) | 0;
+            fb[k] = 0xff000000 | (bl << 16) | (g << 8) | r;
+          }
+        }
+      }
+    }
+  }
+  for (let i = 0; i < 2; i++) quadro(); // aquecimento
+  const t0 = performance.now(); let q = 0;
+  while (q < 3 || performance.now() - t0 < ms) { quadro(); q++; if (performance.now() - t0 > ms * 4) break; }
+  const porQuadro = (performance.now() - t0) / q;
+  // custo variável é extrapolado pela fração; a limpeza fica de fora (fixa)
+  return { fps: 1000 / (porQuadro / frac), ms: porQuadro / frac, n: n };
+}
+onmessage = (e) => { const d = e.data; postMessage({ id: d.id, r: rodar(d.objs, d.frac, d.ms) }); };
+`;
+
+let worker = null, ocupado = false;
+function criaWorker() {
+  const url = URL.createObjectURL(new Blob([CODIGO_WORKER], { type: 'text/javascript' }));
+  return new Worker(url);
+}
+function medir(t) {
+  return new Promise((ok, erro) => {
+    if (!worker) worker = criaWorker();
+    const h = e => { if (e.data.id === t.id) { worker.removeEventListener('message', h); ok(e.data.r); } };
+    worker.addEventListener('message', h);
+    worker.onerror = ev => { erro(ev); };
+    worker.postMessage({ id: t.id, objs: t.objs, frac: t.frac, ms: 1200 });
+  });
+}
+function veredito(fps) {
+  if (fps >= 55) return ['Roda liso', 'ok'];
+  if (fps >= 30) return ['Roda bem (30+ FPS)', 'ok'];
+  if (fps >= 15) return ['Engasga', 'off'];
+  return ['Não aguenta', 'off'];
+}
+function desenhaTeste() {
+  const el = document.getElementById('jogosTeste');
+  el.innerHTML = '';
+  TIPOS.forEach(t => {
+    const d = document.createElement('div');
+    d.className = 'card';
+    d.innerHTML = '<div class="row"><div><div class="nome">' + t.nome + '</div><div class="end">' + t.desc + ' · ' + t.objs.toLocaleString('pt-BR') + ' objetos</div></div>' +
+      '<div class="ping" id="r_' + t.id + '">–</div></div>' +
+      '<div class="acoes"><button class="sec mini" data-t="' + t.id + '">Testar este</button></div>';
+    d.querySelector('button').onclick = () => rodaUm(t);
+    el.appendChild(d);
+  });
+}
+async function rodaUm(t) {
+  const out = document.getElementById('r_' + t.id);
+  out.className = 'ping'; out.textContent = 'medindo…';
+  try {
+    const r = await medir(t);
+    const [txt, cls] = veredito(r.fps);
+    out.className = 'ping ' + cls;
+    out.innerHTML = r.fps.toFixed(1) + ' FPS<br><small>' + txt + '</small>';
+    return r;
+  } catch (e) { out.className = 'ping off'; out.textContent = 'erro'; return null; }
+}
+async function rodaTodos() {
+  if (ocupado) return; ocupado = true;
+  const st = document.getElementById('statusTeste'), btn = document.getElementById('rodaTudo');
+  btn.disabled = true; st.textContent = 'Testando. Mantenha o app aberto…';
+  const res = [];
+  for (const t of TIPOS) { const r = await rodaUm(t); if (r) res.push([t, r]); }
+  const bem = res.filter(([, r]) => r.fps >= 30).map(([t]) => t.nome);
+  st.textContent = bem.length ? 'Este celular roda a 30+ FPS: ' + bem.join(', ') + '.' : 'Nenhum tipo chegou a 30 FPS neste teste.';
+  btn.disabled = false; ocupado = false;
+}
+document.getElementById('rodaTudo').onclick = rodaTodos;
+desenhaTeste();
 
 carregar(); desenhar();
 </script>
