@@ -1,0 +1,57 @@
+name: Montar APK e testar servidor
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Abrir o projeto
+        run: unzip -q -o projeto.zip -d projeto
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Preparar o app
+        working-directory: projeto
+        run: |
+          npm install
+          npx cap add android
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q usesCleartextTraffic "$M" || sed -i 's/<application/<application android:usesCleartextTraffic="true"/' "$M"
+          npx cap sync android
+      - name: Gerar o APK
+        working-directory: projeto/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+      - name: Publicar o APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-${{ github.run_number }}
+          name: APK ${{ github.run_number }}
+          files: projeto/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Deixar o codigo visivel no repositorio
+        run: |
+          cp -r projeto/www projeto/servidor projeto/README.md .
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add www servidor README.md
+          git diff --cached --quiet || (git commit -m "Codigo do projeto" && git push)
+  simulador:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Abrir o projeto
+        run: unzip -q -o projeto.zip -d projeto
+      - name: Compilar e rodar o simulador
+        working-directory: projeto/servidor
+        run: |
+          g++ -O2 -std=c++17 -pthread simulador_cloud.cpp -o simulador
+          g++ -O2 -std=c++17 -pthread medir_forca.cpp -o forca
+          { echo '### Simulador de jogos'; echo '```'; ./simulador; echo '```'; echo '### Forca da maquina'; echo '```'; ./forca; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
