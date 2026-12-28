@@ -279,9 +279,10 @@ function atualizarHud() {
   zeraJan(T, K);
 
   const fps = ultFps;
-  $('selo').textContent = T.nome + ' · ' + fps.toFixed(0) + ' FPS';
-  $('fps').textContent = fps.toFixed(0); $('fps').className = 'v ' + classe(fps, 55, 30);
-  $('fpsd').textContent = (fps >= 55 ? 'liso' : (fps >= 30 ? 'jogável (30+)' : 'abaixo de 30')) + ' · ' + cv.width + 'x' + cv.height;
+  $('selo').textContent = T.nome + ' · ' + fps.toFixed(0) + ' FPS' + (hzReal / cfg.hz < 0.8 ? ' ⚠' : '');
+  const lr = hzReal / cfg.hz, atrasada = lr < 0.8;
+  $('fps').textContent = fps.toFixed(0); $('fps').className = 'v ' + (atrasada ? 'bad' : classe(fps, 55, 30));
+  $('fpsd').textContent = (atrasada ? 'lógica atrasada' : (fps >= 55 ? 'liso' : (fps >= 30 ? 'jogável (30+)' : 'abaixo de 30'))) + ' · lógica ' + hzReal.toFixed(0) + '/' + cfg.hz + ' por s';
   const cp = Math.min(100, carga);
   $('carga').textContent = carga.toFixed(0) + '%'; $('carga').className = 'v ' + (carga < 70 ? 'ok' : (carga < 100 ? 'warn' : 'bad'));
   $('barra').style.width = cp + '%'; $('barra').style.background = carga < 70 ? 'var(--ok)' : (carga < 100 ? 'var(--warn)' : 'var(--bad)');

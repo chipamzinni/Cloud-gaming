@@ -150,8 +150,20 @@ function fim(e) {
   if (h.drag) { solta(h); return; }
   if (!h.held) {
     const a = apps[Number(h.el.dataset.i)];
-    const p = plug(); if (a && p) p.abrir({ pkg: a.pkg }).catch(() => {});
+    if (a) abreApp(a);
   }
+}
+async function abreApp(a) {
+  const p = plug(); if (!p) return;
+  try {
+    let ok = true;
+    if (p.overlayOk) ok = (await p.overlayOk()).ok;
+    if (!ok) {
+      let pediu = false; try { pediu = localStorage.getItem('tungs_pediu_overlay') === '1'; } catch (e) {}
+      if (!pediu) { try { localStorage.setItem('tungs_pediu_overlay', '1'); } catch (e) {} await p.pedirOverlay(); return; }
+    } else if (p.iniciarOverlay) { await p.iniciarOverlay(); }
+    await p.abrir({ pkg: a.pkg });
+  } catch (e) {}
 }
 function abreMenu(el) {
   menuEl = el;
@@ -328,7 +340,7 @@ function medir(t) {
     const h = e => { if (e.data.id === t.id) { worker.removeEventListener('message', h); ok(e.data.r); } };
     worker.addEventListener('message', h);
     worker.onerror = ev => erro(ev);
-    worker.postMessage({ id: t.id, objs: t.objs, frac: t.frac, ms: 1200 });
+    worker.postMessage({ id: t.id, objs: t.objs, frac: t.frac, ms: 1800 });
   });
 }
 function veredito(f) { return f >= 55 ? ['Liso', 'ok'] : f >= 30 ? ['Jogável', 'ok'] : f >= 15 ? ['Engasga', 'warn'] : ['Não aguenta', 'bad']; }
@@ -345,7 +357,8 @@ async function rodaUm(t) {
   const out = $('r_' + t.id); out.className = 'r mut'; out.textContent = '…';
   try {
     const r = await medir(t), [txt, cls] = veredito(r.fps);
-    out.className = 'r ' + cls; out.innerHTML = r.fps.toFixed(1) + ' FPS<small>' + txt + '</small>';
+    const show = r.fps >= 60 ? '60+' : r.fps.toFixed(0);
+    out.className = 'r ' + cls; out.innerHTML = show + ' FPS<small>' + txt + '</small>';
   } catch (e) { out.className = 'r bad'; out.textContent = 'erro'; }
 }
 $('todos').onclick = async () => {
