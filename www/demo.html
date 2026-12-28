@@ -31,7 +31,6 @@
 </style>
 </head>
 <body>
-<a href="index.html" id="voltar">←</a>
 <div class="nota" id="nota"></div>
 <div class="tipos" id="tipos"></div>
 <div class="tela"><canvas id="c" width="960" height="540"></canvas><div id="selo">–</div></div>
@@ -44,12 +43,8 @@
 </div>
 <div id="ver"></div>
 
-<div class="opc">
-  <label><input type="checkbox" id="corte" checked> Enviar só o que a câmera vê</label>
-  <label>Núcleos do servidor <select id="nuc"><option>1</option><option>2</option><option>4</option></select></label>
-  <label>Ticks/s <select id="hz"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></label>
-</div>
 
+<script src="hud.js"></script>
 <script id="wk" type="text/plain">
 const VW=960,VH=540,MARG=100,CELL=40,VSC=8,FAR2=1000000,AGGRO2=360000;
 let N=0,Wd=0,Hd=0,x,y,vx,vy,hz=15,corte=true,cam=[0,0],pl=[0,0],gx=0,gy=0,cells=0,cont,ord,cid,pos,big,u16,i8,sc=16,prox=0,tickNo=0;
@@ -193,7 +188,7 @@ function ajustarResolucao() {
 addEventListener('resize', ajustarResolucao);
 
 // ---------- servidor: vários Workers, cada um com uma fatia dos objetos ----------
-let jan, fr, ultFps = 0;
+let jan, fr, ultFps = 0, ultStats = { hzReal: 0, atrasada: false };
 function zeraJan(T, K) { jan = { t0: performance.now(), bytes: 0, pk: 0, ticks: new Float64Array(K), pks: new Int32Array(K), objs: 0, T: T }; }
 function iniciar() {
   unidades.forEach(u => { u.worker.terminate(); gl.deleteBuffer(u.buf); });
@@ -208,7 +203,6 @@ function iniciar() {
   }
   zeraJan(T, K); fr = { t0: performance.now(), n: 0 };
   document.querySelectorAll('#tipos button').forEach(b => b.classList.toggle('on', b.dataset.t === cfg.tipo));
-  $('corte').checked = cfg.corte; $('hz').value = String(cfg.hz); $('nuc').value = String(cfg.nuc);
 }
 function aplicar(u, k, d) {
   if (!unidades.includes(u)) return;
@@ -281,6 +275,7 @@ function atualizarHud() {
   const fps = ultFps;
   $('selo').textContent = T.nome + ' · ' + fps.toFixed(0) + ' FPS' + (hzReal / cfg.hz < 0.8 ? ' ⚠' : '');
   const lr = hzReal / cfg.hz, atrasada = lr < 0.8;
+  ultStats = { hzReal: Math.round(hzReal), atrasada: atrasada };
   $('fps').textContent = fps.toFixed(0); $('fps').className = 'v ' + (atrasada ? 'bad' : classe(fps, 55, 30));
   $('fpsd').textContent = (atrasada ? 'lógica atrasada' : (fps >= 55 ? 'liso' : (fps >= 30 ? 'jogável (30+)' : 'abaixo de 30'))) + ' · lógica ' + hzReal.toFixed(0) + '/' + cfg.hz + ' por s';
   const cp = Math.min(100, carga);
@@ -308,9 +303,25 @@ Object.keys(TIPOS).forEach(k => {
   b.onclick = () => { cfg.tipo = k; iniciar(); };
   tb.appendChild(b);
 });
-$('corte').onchange = e => { cfg.corte = e.target.checked; iniciar(); };
-$('hz').onchange = e => { cfg.hz = Number(e.target.value); iniciar(); };
-$('nuc').onchange = e => { cfg.nuc = Number(e.target.value); iniciar(); };
+
+const TICKS = [10, 15, 20, 30], NUCS = [1, 2, 4];
+let ultFpsHud = 0;
+const hud = window.TungsHUD && TungsHUD.criar({
+  raiz: document.querySelector('.tela'), local: true,
+  logo: () => { location.href = 'index.html'; },
+  botoes: [
+    { simbolo: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>', valor: () => String(Math.round(ultFps)),
+      cor: () => (ultStats.atrasada ? 'bad' : (ultFps >= 55 ? 'ok' : ultFps >= 30 ? 'warn' : 'bad')),
+      rotulo: () => 'FPS ' + Math.round(ultFps) + '  ·  lógica ' + ultStats.hzReal + '/' + cfg.hz + ' por s', toque: () => {} },
+    { simbolo: '<path d="M3 12h4l3-7 4 14 3-7h4"/>', rotulo: () => 'Ticks do servidor: ' + cfg.hz + ' por s',
+      toque: () => { cfg.hz = TICKS[(TICKS.indexOf(cfg.hz) + 1) % TICKS.length]; iniciar(); } },
+    { simbolo: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>', rotulo: () => 'Núcleos do servidor: ' + cfg.nuc,
+      toque: () => { cfg.nuc = NUCS[(NUCS.indexOf(cfg.nuc) + 1) % NUCS.length]; iniciar(); } },
+    { simbolo: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', rotulo: () => 'Só o que a câmera vê: ' + (cfg.corte ? 'ligado' : 'desligado'),
+      toque: () => { cfg.corte = !cfg.corte; iniciar(); } }
+  ]
+});
+if (hud) setInterval(() => hud.atualizar(), 500);
 
 if (!gl) {
   $('ver').innerHTML = '<span class="bad">Este aparelho não liberou WebGL2.</span>';
