@@ -24,6 +24,9 @@ jobs:
           npx cap add android
           M=android/app/src/main/AndroidManifest.xml
           grep -q usesCleartextTraffic "$M" || sed -i 's/<application/<application android:usesCleartextTraffic="true"/' "$M"
+          grep -q QUERY_ALL_PACKAGES "$M" || sed -i 's#<application#<uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" /><application#' "$M"
+          cp -r icone/res/. android/app/src/main/res/
+          cp nativo/*.java android/app/src/main/java/com/meucloudgame/central/
           npx cap sync android
       - name: Gerar o APK
         working-directory: projeto/android
