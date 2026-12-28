@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Demo de gameplay (otimizada)</title>
+<title>Tungs Cloud</title>
 <style>
   :root{--bg:#0e1116;--card:#171c24;--line:#262d38;--txt:#e8ecf1;--mut:#8b96a5;--ok:#3ddc97;--warn:#f5b84a;--bad:#ff6b6b;--ac:#5b9dff}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--txt);font:15px/1.4 system-ui,sans-serif;padding:12px;max-width:620px;margin-inline:auto}
-  h1{font-size:18px;margin:2px 0 8px}
+  #voltar{display:inline-block;color:var(--txt);text-decoration:none;font-size:26px;line-height:1;padding:4px 14px 8px 2px}
   .nota{font-size:12px;color:var(--warn);margin:0 0 8px}
   .tipos{display:flex;gap:6px;margin-bottom:8px}
   .tipos button{flex:1;font:inherit;border:0;border-radius:9px;padding:9px 4px;background:#2a3340;color:var(--txt);font-weight:700;cursor:pointer}
@@ -31,7 +31,7 @@
 </style>
 </head>
 <body>
-<h1>Servidor simula, celular desenha</h1>
+<a href="index.html" id="voltar">←</a>
 <div class="nota" id="nota"></div>
 <div class="tipos" id="tipos"></div>
 <div class="tela"><canvas id="c" width="960" height="540"></canvas><div id="selo">–</div></div>
@@ -49,7 +49,6 @@
   <label>Núcleos do servidor <select id="nuc"><option>1</option><option>2</option><option>4</option></select></label>
   <label>Ticks/s <select id="hz"><option>10</option><option selected>15</option><option>20</option><option>30</option></select></label>
 </div>
-<p class="rod" id="rod"></p>
 
 <script id="wk" type="text/plain">
 const VW=960,VH=540,MARG=100,CELL=40,VSC=8,FAR2=1000000,AGGRO2=360000;
@@ -299,7 +298,6 @@ function atualizarHud() {
   v.push(mbps > 20 ? '<span class="bad">Rede pesada para 4G/Wi-Fi comum.</span>' : '<span class="ok">Rede leve.</span>');
   v.push('<span class="' + classe(fps, 55, 30) + '">Desenho ' + (fps >= 55 ? 'liso' : (fps >= 30 ? 'jogável' : 'engasgando')) + '.</span>');
   $('ver').innerHTML = v.join(' ');
-  $('rod').textContent = 'Servidor: ' + K + ' Worker(s) de ' + HC + ' núcleos do aparelho, física e IA, 6 bytes por objeto, rede simulada de ' + REDE_MS + ' ms. Desenho na GPU em resolução nativa (' + cv.width + 'x' + cv.height + ') com bordas suavizadas.';
 }
 
 // ---------- controles ----------

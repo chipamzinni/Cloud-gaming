@@ -2,179 +2,264 @@
 <html lang="pt-br">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Central de jogos</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Tungs Cloud</title>
 <style>
-  :root{--bg:#0e1116;--card:#171c24;--line:#262d38;--txt:#e8ecf1;--mut:#8b96a5;--ok:#3ddc97;--warn:#f5b84a;--ac:#5b9dff}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.45 system-ui,sans-serif;padding:16px;max-width:560px;margin-inline:auto}
-  h1{font-size:22px;margin:4px 0 2px}
-  h2{font-size:15px;margin:26px 0 8px;color:var(--mut);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
-  p.sub{margin:0;color:var(--mut);font-size:14px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
-  .row{display:flex;align-items:center;gap:10px;justify-content:space-between}
-  .nome{font-weight:600}
-  .end{color:var(--mut);font-size:12px;word-break:break-all}
-  .ping{font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
-  .ping.ok{color:var(--ok)} .ping.off{color:var(--warn)}
-  .best{outline:2px solid var(--ok)}
-  button,.btn{font:inherit;border:0;border-radius:10px;padding:12px 14px;background:var(--ac);color:#06101f;font-weight:700;text-decoration:none;display:inline-block;text-align:center;cursor:pointer}
-  button.sec,.btn.sec{background:#2a3340;color:var(--txt)}
-  button.mini{padding:6px 10px;font-size:13px}
-  .full{width:100%}
-  input{width:100%;font:inherit;padding:11px 12px;border-radius:10px;border:1px solid var(--line);background:#0e1116;color:var(--txt);margin-bottom:8px}
-  .acoes{display:flex;gap:8px;margin:10px 0}
-  .acoes>*{flex:1}
-  .nota{font-size:12.5px;color:var(--mut);margin:6px 0 0}
-  .vazio{color:var(--mut);font-size:14px;text-align:center;padding:10px}
+  :root{--bg:#0b0d11;--card:#151a22;--line:#242b36;--txt:#e9edf2;--mut:#8792a2;--ok:#3ddc97;--warn:#f5b84a;--bad:#ff6b6b;--ac:#5b9dff}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:16px/1.4 system-ui,sans-serif;overscroll-behavior:none}
+  body{display:flex;flex-direction:column;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  main{flex:1;overflow-y:auto;padding:calc(env(safe-area-inset-top) + 20px) 16px 16px}
+  section{display:none}
+  section.on{display:block}
+
+  /* grade de apps */
+  .grade{display:grid;grid-template-columns:repeat(4,1fr);gap:22px 8px}
+  .app{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;position:relative;transition:transform .12s}
+  .app .ic{width:62px;height:62px;border-radius:17px;background:#1c232e;object-fit:cover;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:24px;color:#cfd7e3;overflow:hidden;pointer-events:none}
+  .app img.ic{display:block}
+  .app .nm{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;pointer-events:none}
+  .app.add .ic{background:transparent;border:2px dashed #3a4554;color:#7f8b9c;font-size:34px;font-weight:300}
+  .app.seg .ic{outline:2px solid var(--ac);outline-offset:2px;transform:scale(1.06)}
+  .app.ph{opacity:.25}
+  .ghost{position:fixed;z-index:50;pointer-events:none;transform:scale(1.12);filter:drop-shadow(0 8px 14px rgba(0,0,0,.55));display:flex;flex-direction:column;align-items:center;gap:6px}
+  .ghost .ic{width:62px;height:62px;border-radius:17px;background:#1c232e;object-fit:cover;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:24px;color:#cfd7e3;overflow:hidden}
+  .ghost .nm{font-size:12px}
+
+  #menu{position:fixed;z-index:60;display:none}
+  #menu button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:10px 18px;background:#2a1417;color:var(--bad);box-shadow:0 6px 18px rgba(0,0,0,.5);border:1px solid #4a2227}
+
+  /* seletor */
+  #fundo{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;z-index:70}
+  #folha{position:fixed;left:0;right:0;bottom:0;height:82%;background:var(--card);border-radius:20px 20px 0 0;z-index:71;display:none;flex-direction:column;padding:14px 16px calc(env(safe-area-inset-bottom) + 10px)}
+  #folha .alca{width:40px;height:4px;border-radius:2px;background:#3a4554;margin:0 auto 12px}
+  #busca{width:100%;font:inherit;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--txt);margin-bottom:10px;-webkit-user-select:text;user-select:text}
+  #lista{flex:1;overflow-y:auto}
+  .lin{display:flex;align-items:center;gap:14px;padding:9px 4px;border-radius:12px}
+  .lin:active{background:#1d2530}
+  .lin .ic{width:44px;height:44px;border-radius:12px;background:#1c232e;object-fit:cover;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;color:#cfd7e3;overflow:hidden}
+  .lin .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* aba FPS */
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .card .n{font-weight:700;font-size:17px}
+  .card .m{font-size:12px;color:var(--mut)}
+  .card .r{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:18px;min-width:96px}
+  .card .r small{display:block;font-size:12px;font-weight:500}
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)} .mut{color:var(--mut)}
+  .botoes{display:flex;gap:10px;margin-top:14px}
+  .botoes>*{flex:1}
+  .btn,button.btn{font:inherit;font-weight:700;border:0;border-radius:13px;padding:14px;background:var(--ac);color:#06101f;text-align:center;text-decoration:none;display:block}
+  .btn.sec{background:#222a36;color:var(--txt)}
+  .btn:disabled{opacity:.5}
+
+  /* navegação */
+  nav{display:flex;border-top:1px solid var(--line);background:#0e1218;padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;font:inherit;font-size:12px;border:0;background:none;color:var(--mut);padding:10px 0 9px;display:flex;flex-direction:column;align-items:center;gap:3px}
+  nav button.on{color:var(--ac)}
+  nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 </style>
 </head>
 <body>
-<h1>Central de jogos</h1>
-<p class="sub">Leves nos seus servidores, pesados nos serviços de nuvem.</p>
+<main>
+  <section id="vm" class="on"><div class="grade" id="grade"></div></section>
+  <section id="fps">
+    <div id="jogos"></div>
+    <div class="botoes">
+      <button class="btn" id="todos">Testar todos</button>
+      <a class="btn sec" href="demo.html">Gameplay</a>
+    </div>
+  </section>
+</main>
 
-<h2>Meus servidores (jogos leves e retrô)</h2>
-<div id="lista"></div>
-<div class="acoes">
-  <button id="testar" class="sec">Testar ping</button>
-  <button id="melhor">Jogar no melhor</button>
-</div>
-<p class="nota" id="status"></p>
-
-<div class="card">
-  <input id="n" placeholder="Nome (ex.: Oracle SP)">
-  <input id="e" placeholder="Endereço (ex.: http://123.45.67.89:8080)" inputmode="url" autocapitalize="off">
-  <input id="s" placeholder="Senha do servidor (a que aparece no terminal)" autocapitalize="off">
-  <button id="add" class="full sec">Adicionar servidor</button>
+<div id="menu"><button id="excluir">Excluir</button></div>
+<div id="fundo"></div>
+<div id="folha">
+  <div class="alca"></div>
+  <input id="busca" placeholder="Buscar" autocomplete="off" autocapitalize="off">
+  <div id="lista"></div>
 </div>
 
-<h2>Demonstração de gameplay</h2>
-<div class="card"><div class="row"><div><div class="nome">Servidor simula, celular desenha</div><div class="end">Jogo leve, médio, pesado e ultra com FPS, servidor e rede ao vivo.</div></div><a class="btn" href="demo.html">Abrir</a></div></div>
-
-<h2>Teste de jogos (neste celular)</h2>
-<p class="nota" style="margin:0 0 10px">Simula física, IA e desenho de cada tipo de jogo e mostra os quadros por segundo que o aparelho aguenta. Não mostra imagem, só mede.</p>
-<div id="jogosTeste"></div>
-<div class="acoes">
-  <button id="rodaTudo" class="full">Testar todos</button>
-</div>
-<p class="nota" id="statusTeste"></p>
-
-<h2>Jogos pesados (GPU de verdade, em serviços grátis)</h2>
-<div class="card">
-  <div class="row"><div><div class="nome">GeForce NOW</div><div class="end">Plano grátis: fila, anúncios e sessões limitadas. Você precisa ter o jogo.</div></div>
-  <a class="btn" href="https://play.geforcenow.com" target="_blank" rel="noopener">Abrir</a></div>
-</div>
-<div class="card">
-  <div class="row"><div><div class="nome">Xbox Cloud Gaming</div><div class="end">Grátis só para alguns jogos gratuitos, como Fortnite.</div></div>
-  <a class="btn" href="https://www.xbox.com/play" target="_blank" rel="noopener">Abrir</a></div>
-</div>
-<div class="card">
-  <div class="row"><div><div class="nome">Amazon Luna</div><div class="end">Com Amazon Prime. Confira se existe no seu país.</div></div>
-  <a class="btn" href="https://luna.amazon.com" target="_blank" rel="noopener">Abrir</a></div>
-</div>
-<p class="nota">Disponibilidade e limites mudam. Confira no site de cada serviço.</p>
+<nav>
+  <button id="t_vm" class="on"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>Máquina virtual</button>
+  <button id="t_fps"><svg viewBox="0 0 24 24"><path d="M4 19V10M10 19V5M16 19v-7M22 19H2"/></svg>FPS</button>
+</nav>
 
 <script>
-const CHAVE = 'central_servidores_v1';
-let servidores = [];
-let medidas = {}; // índice -> ms ou null
+const $ = id => document.getElementById(id);
+const CH = 'tungs_vm_v1';
+const plug = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Apps) || null;
+let apps = [];
+try { apps = JSON.parse(localStorage.getItem(CH) || '[]'); if (!Array.isArray(apps)) apps = []; } catch (e) { apps = []; }
+const salvar = () => { try { localStorage.setItem(CH, JSON.stringify(apps)); } catch (e) {} };
 
-function carregar() {
-  try { servidores = JSON.parse(localStorage.getItem(CHAVE) || '[]'); } catch (e) { servidores = []; }
-  if (!Array.isArray(servidores)) servidores = [];
+// ---------- abas ----------
+function aba(n) {
+  ['vm', 'fps'].forEach(k => { $(k).classList.toggle('on', k === n); $('t_' + k).classList.toggle('on', k === n); });
+  fechaMenu();
 }
-function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(servidores)); } catch (e) {} }
+$('t_vm').onclick = () => aba('vm');
+$('t_fps').onclick = () => aba('fps');
 
-function limpaEndereco(v) {
-  v = v.trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//i.test(v)) v = 'http://' + v;
-  return v;
+// ---------- grade de apps ----------
+function iconeEl(a, cls) {
+  if (a.icone) { const i = document.createElement('img'); i.className = cls; i.src = 'data:image/png;base64,' + a.icone; i.draggable = false; return i; }
+  const d = document.createElement('div'); d.className = cls; d.textContent = (a.nome || '?').trim().charAt(0).toUpperCase(); return d;
 }
-function linkJogo(s) { return s.end + '/?k=' + encodeURIComponent(s.senha || ''); }
+function render() {
+  const g = $('grade'); g.innerHTML = '';
+  apps.forEach((a, i) => {
+    const el = document.createElement('div'); el.className = 'app'; el.dataset.i = i;
+    el.appendChild(iconeEl(a, 'ic'));
+    const n = document.createElement('div'); n.className = 'nm'; n.textContent = a.nome; el.appendChild(n);
+    g.appendChild(el);
+  });
+  const add = document.createElement('div'); add.className = 'app add';
+  add.innerHTML = '<div class="ic">+</div><div class="nm">&nbsp;</div>';
+  g.appendChild(add);
+}
 
-function desenhar() {
-  const el = document.getElementById('lista');
-  el.innerHTML = '';
-  if (!servidores.length) {
-    el.innerHTML = '<div class="card vazio">Nenhum servidor ainda. Adicione o seu abaixo.</div>';
-    return;
+// toque curto abre, segurar mostra Excluir, segurar e arrastar move
+let H = null, menuEl = null;
+function ini(e, x, y) {
+  const el = e.target.closest && e.target.closest('.app');
+  if (!el) return;
+  if (menuEl && !(e.target.closest && e.target.closest('#menu'))) fechaMenu();
+  if (el.classList.contains('add')) { H = { add: true, sx: x, sy: y }; return; }
+  H = { el, sx: x, sy: y, held: false, drag: false };
+  H.timer = setTimeout(() => {
+    H.held = true; el.classList.add('seg');
+    if (navigator.vibrate) try { navigator.vibrate(15); } catch (_) {}
+    abreMenu(el);
+  }, 450);
+}
+function mov(e, x, y) {
+  if (!H) return;
+  const d = Math.hypot(x - H.sx, y - H.sy);
+  if (H.add) { if (d > 10) H = null; return; }
+  if (!H.held) { if (d > 10) { clearTimeout(H.timer); H = null; } return; }
+  if (e.cancelable) e.preventDefault();
+  if (!H.drag && d > 8) iniciaDrag(x, y);
+  if (H.drag) arrasta(x, y);
+}
+function fim(e) {
+  if (!H) return;
+  if (H.add) { const h = H; H = null; if (e && e.type !== 'touchcancel') abrirSeletor(); return; }
+  clearTimeout(H.timer);
+  const h = H; H = null;
+  if (h.drag) { solta(h); return; }
+  if (!h.held) {
+    const a = apps[Number(h.el.dataset.i)];
+    const p = plug(); if (a && p) p.abrir({ pkg: a.pkg }).catch(() => {});
   }
-  const validos = Object.entries(medidas).filter(([, v]) => v != null).sort((a, b) => a[1] - b[1]);
-  const melhorIdx = validos.length ? Number(validos[0][0]) : -1;
-  servidores.forEach((s, i) => {
-    const m = medidas[i];
-    const d = document.createElement('div');
-    d.className = 'card' + (i === melhorIdx ? ' best' : '');
-    const txt = m === undefined ? 'sem teste' : (m === null ? 'sem resposta' : Math.round(m) + ' ms');
-    const cls = m === undefined ? '' : (m === null ? 'off' : 'ok');
-    d.innerHTML = '<div class="row"><div><div class="nome"></div><div class="end"></div></div><div class="ping ' + cls + '">' + txt + '</div></div>' +
-      '<div class="acoes"><a class="btn">Jogar</a><button class="sec mini rm">Remover</button></div>';
-    d.querySelector('.nome').textContent = s.nome || 'Servidor ' + (i + 1);
-    d.querySelector('.end').textContent = s.end;
-    d.querySelector('a').href = linkJogo(s);
-    d.querySelector('.rm').onclick = () => { servidores.splice(i, 1); medidas = {}; salvar(); desenhar(); };
-    el.appendChild(d);
+}
+function abreMenu(el) {
+  menuEl = el;
+  const r = el.getBoundingClientRect(), m = $('menu');
+  m.style.display = 'block';
+  const w = m.offsetWidth, h = m.offsetHeight;
+  let left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8);
+  let top = r.top - h - 6; if (top < 8) top = r.bottom + 4;
+  m.style.left = left + 'px'; m.style.top = top + 'px';
+}
+function fechaMenu() {
+  $('menu').style.display = 'none';
+  if (menuEl) { menuEl.classList.remove('seg'); menuEl = null; }
+}
+$('excluir').onclick = () => {
+  if (!menuEl) return;
+  apps.splice(Number(menuEl.dataset.i), 1); salvar(); fechaMenu(); render();
+};
+function iniciaDrag(x, y) {
+  fechaMenu(); H.el.classList.add('seg');
+  const r = H.el.getBoundingClientRect();
+  H.drag = true; H.ox = x - r.left; H.oy = y - r.top;
+  const g = H.el.cloneNode(true); g.className = 'ghost'; g.style.width = r.width + 'px'; g.style.left = r.left + 'px'; g.style.top = r.top + 'px';
+  document.body.appendChild(g); H.ghost = g; H.el.classList.remove('seg'); H.el.classList.add('ph');
+}
+function arrasta(x, y) {
+  H.ghost.style.left = (x - H.ox) + 'px'; H.ghost.style.top = (y - H.oy) + 'px';
+  const els = [...$('grade').querySelectorAll('.app:not(.add)')];
+  for (const t of els) {
+    if (t === H.el) continue;
+    const r = t.getBoundingClientRect();
+    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
+      if (els.indexOf(H.el) < els.indexOf(t)) t.after(H.el); else t.before(H.el);
+      break;
+    }
+  }
+}
+function solta(h) {
+  h.ghost.remove();
+  const ordem = [...$('grade').querySelectorAll('.app:not(.add)')].map(e => Number(e.dataset.i));
+  apps = ordem.map(i => apps[i]); salvar(); render();
+}
+const gr = $('grade');
+gr.addEventListener('touchstart', e => { const t = e.touches[0]; ini(e, t.clientX, t.clientY); }, { passive: true });
+gr.addEventListener('touchmove', e => { const t = e.touches[0]; mov(e, t.clientX, t.clientY); }, { passive: false });
+gr.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); fim(e); });
+gr.addEventListener('touchcancel', e => { if (H && H.drag) solta(H); H = null; });
+gr.addEventListener('mousedown', e => ini(e, e.clientX, e.clientY));
+addEventListener('mousemove', e => mov(e, e.clientX, e.clientY));
+addEventListener('mouseup', e => fim(e));
+addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('pointerdown', e => { if (menuEl && !e.target.closest('#menu') && !e.target.closest('.app')) fechaMenu(); });
+
+// ---------- seletor de apps (+) ----------
+let instalados = [], fechado = true;
+function abrirSeletor() {
+  fechado = false; $('fundo').style.display = 'block'; $('folha').style.display = 'flex';
+  $('busca').value = ''; $('lista').innerHTML = '';
+  const p = plug();
+  if (!p) return;
+  p.listar().then(r => {
+    instalados = (r.apps || []).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    desenhaLista(); carregaIcones();
+  }).catch(() => {});
+}
+function fechaSeletor() { fechado = true; $('fundo').style.display = 'none'; $('folha').style.display = 'none'; }
+$('fundo').onclick = fechaSeletor;
+function desenhaLista() {
+  const q = $('busca').value.trim().toLowerCase();
+  const jaTem = new Set(apps.map(a => a.pkg));
+  const l = $('lista'); l.innerHTML = '';
+  instalados.filter(a => !jaTem.has(a.pkg) && (!q || a.nome.toLowerCase().includes(q))).forEach(a => {
+    const d = document.createElement('div'); d.className = 'lin'; d.dataset.pkg = a.pkg;
+    d.appendChild(iconeEl(a, 'ic'));
+    const n = document.createElement('div'); n.className = 'nm'; n.textContent = a.nome; d.appendChild(n);
+    d.onclick = () => adiciona(a);
+    l.appendChild(d);
   });
 }
-
-// mede o tempo até o servidor responder qualquer coisa (mesmo "senha inválida")
-async function pingar(s) {
-  const tempos = [];
-  for (let k = 0; k < 3; k++) {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 4000);
-    const t0 = performance.now();
-    try {
-      await fetch(s.end + '/ping?x=' + Math.random(), { mode: 'no-cors', cache: 'no-store', signal: ctl.signal });
-      tempos.push(performance.now() - t0);
-    } catch (e) { /* sem resposta */ }
-    clearTimeout(t);
-  }
-  if (!tempos.length) return null;
-  tempos.sort((a, b) => a - b);
-  return tempos[Math.floor(tempos.length / 2)]; // mediana
+$('busca').oninput = () => { desenhaLista(); carregaIcones(); };
+let carregando = false;
+async function carregaIcones() {
+  if (carregando) return; carregando = true;
+  const p = plug();
+  try {
+    for (const lin of [...$('lista').children]) {
+      if (fechado) break;
+      const a = instalados.find(x => x.pkg === lin.dataset.pkg);
+      if (!a) continue;
+      if (!a.icone) { try { a.icone = (await p.icone({ pkg: a.pkg })).png; } catch (e) { a.icone = ''; } }
+      if (a.icone && lin.isConnected) { const novo = iconeEl(a, 'ic'); lin.replaceChild(novo, lin.firstChild); }
+    }
+  } finally { carregando = false; }
+}
+async function adiciona(a) {
+  const p = plug();
+  if (!a.icone && p) { try { a.icone = (await p.icone({ pkg: a.pkg })).png; } catch (e) {} }
+  apps.push({ pkg: a.pkg, nome: a.nome, icone: a.icone || '' });
+  salvar(); render(); fechaSeletor();
 }
 
-async function testar() {
-  const st = document.getElementById('status');
-  if (!servidores.length) { st.textContent = 'Adicione um servidor primeiro.'; return null; }
-  st.textContent = 'Testando…';
-  medidas = {};
-  await Promise.all(servidores.map(async (s, i) => { medidas[i] = await pingar(s); }));
-  desenhar();
-  const vivos = Object.entries(medidas).filter(([, v]) => v != null).sort((a, b) => a[1] - b[1]);
-  if (!vivos.length) {
-    st.textContent = 'Nenhum servidor respondeu. Confira se ele está ligado e se a porta está liberada.';
-    return null;
-  }
-  const i = Number(vivos[0][0]);
-  st.textContent = 'Melhor: ' + (servidores[i].nome || 'Servidor ' + (i + 1)) + ' (' + Math.round(vivos[0][1]) + ' ms)';
-  return i;
-}
-
-document.getElementById('testar').onclick = testar;
-document.getElementById('melhor').onclick = async () => {
-  const i = await testar();
-  if (i !== null) window.location.href = linkJogo(servidores[i]);
-};
-document.getElementById('add').onclick = () => {
-  const n = document.getElementById('n'), e = document.getElementById('e'), s = document.getElementById('s');
-  if (!e.value.trim()) { document.getElementById('status').textContent = 'Preencha o endereço do servidor.'; return; }
-  servidores.push({ nome: n.value.trim(), end: limpaEndereco(e.value), senha: s.value.trim() });
-  n.value = e.value = s.value = '';
-  medidas = {};
-  salvar(); desenhar();
-  document.getElementById('status').textContent = '';
-};
-
-// ---------- Teste de jogos (roda num Worker, não trava a tela) ----------
+// ---------- aba FPS: teste de jogos virtuais (num Worker) ----------
 const TIPOS = [
-  { id: 'leve',   nome: 'Leve',   desc: 'Retrô, 2D simples',            objs: 500,    frac: 1.0  },
-  { id: 'medio',  nome: 'Médio',  desc: 'Jogo 3D simples',              objs: 8000,   frac: 1.0  },
-  { id: 'pesado', nome: 'Pesado', desc: 'Mundo grande, muita coisa',    objs: 60000,  frac: 0.2  },
-  { id: 'ultra',  nome: 'Ultra',  desc: 'Pesadíssimo, estilo AAA',      objs: 250000, frac: 0.05 }
+  { id: 'leve',   nome: 'Leve',   objs: 500,    frac: 1.0  },
+  { id: 'medio',  nome: 'Médio',  objs: 8000,   frac: 1.0  },
+  { id: 'pesado', nome: 'Pesado', objs: 60000,  frac: 0.2  },
+  { id: 'ultra',  nome: 'Ultra',  objs: 250000, frac: 0.05 }
 ];
-
 const CODIGO_WORKER = `
 const W = 640, H = 360;
 function rodar(objs, frac, ms) {
@@ -186,7 +271,6 @@ function rodar(objs, frac, ms) {
   const fb = new Uint32Array(W * H), zb = new Float32Array(W * H);
   const alvoX = W / 2, alvoY = H / 2;
   function quadro() {
-    // simulação: grade espacial + colisão + IA
     cont.fill(0);
     for (let i = 0; i < n; i++) {
       let cx = (x[i] / cw) | 0, cy = (y[i] / ch) | 0;
@@ -201,18 +285,14 @@ function rodar(objs, frac, ms) {
       const c = cid[i];
       let viz = 0, px = 0, py = 0;
       const ini = cont[c], fim = Math.min(cont[c + 1], ini + 6);
-      for (let k = ini; k < fim; k++) {
-        const j = ord[k]; if (j === i) continue;
-        px += x[i] - x[j]; py += y[i] - y[j]; viz++;
-      }
+      for (let k = ini; k < fim; k++) { const j = ord[k]; if (j === i) continue; px += x[i] - x[j]; py += y[i] - y[j]; viz++; }
       let ax = viz ? px * 0.001 : 0, ay = viz ? py * 0.001 : 0;
-      ax += (alvoX - x[i]) * 0.00002; ay += (alvoY - y[i]) * 0.00002; // IA: seguir alvo
+      ax += (alvoX - x[i]) * 0.00002; ay += (alvoY - y[i]) * 0.00002;
       vx[i] = (vx[i] + ax) * 0.999; vy[i] = (vy[i] + ay) * 0.999;
       x[i] += vx[i]; y[i] += vy[i];
       if (x[i] < 0 || x[i] >= W) { vx[i] = -vx[i]; x[i] = x[i] < 0 ? 0 : W - 1; }
       if (y[i] < 0 || y[i] >= H) { vy[i] = -vy[i]; y[i] = y[i] < 0 ? 0 : H - 1; }
     }
-    // desenho por software: cada objeto vira um triângulo 10x10 com profundidade e sombreamento
     fb.fill(0xff101010); zb.fill(1e9);
     for (let i = 0; i < n; i++) {
       const px = x[i] | 0, py = y[i] | 0, z = (i * 7919 % 1000) + vx[i];
@@ -233,74 +313,48 @@ function rodar(objs, frac, ms) {
       }
     }
   }
-  for (let i = 0; i < 2; i++) quadro(); // aquecimento
+  for (let i = 0; i < 2; i++) quadro();
   const t0 = performance.now(); let q = 0;
   while (q < 3 || performance.now() - t0 < ms) { quadro(); q++; if (performance.now() - t0 > ms * 4) break; }
   const porQuadro = (performance.now() - t0) / q;
-  // custo variável é extrapolado pela fração; a limpeza fica de fora (fixa)
-  return { fps: 1000 / (porQuadro / frac), ms: porQuadro / frac, n: n };
+  return { fps: 1000 / (porQuadro / frac) };
 }
 onmessage = (e) => { const d = e.data; postMessage({ id: d.id, r: rodar(d.objs, d.frac, d.ms) }); };
 `;
-
 let worker = null, ocupado = false;
-function criaWorker() {
-  const url = URL.createObjectURL(new Blob([CODIGO_WORKER], { type: 'text/javascript' }));
-  return new Worker(url);
-}
 function medir(t) {
   return new Promise((ok, erro) => {
-    if (!worker) worker = criaWorker();
+    if (!worker) worker = new Worker(URL.createObjectURL(new Blob([CODIGO_WORKER], { type: 'text/javascript' })));
     const h = e => { if (e.data.id === t.id) { worker.removeEventListener('message', h); ok(e.data.r); } };
     worker.addEventListener('message', h);
-    worker.onerror = ev => { erro(ev); };
+    worker.onerror = ev => erro(ev);
     worker.postMessage({ id: t.id, objs: t.objs, frac: t.frac, ms: 1200 });
   });
 }
-function veredito(fps) {
-  if (fps >= 55) return ['Roda liso', 'ok'];
-  if (fps >= 30) return ['Roda bem (30+ FPS)', 'ok'];
-  if (fps >= 15) return ['Engasga', 'off'];
-  return ['Não aguenta', 'off'];
-}
-function desenhaTeste() {
-  const el = document.getElementById('jogosTeste');
-  el.innerHTML = '';
+function veredito(f) { return f >= 55 ? ['Liso', 'ok'] : f >= 30 ? ['Jogável', 'ok'] : f >= 15 ? ['Engasga', 'warn'] : ['Não aguenta', 'bad']; }
+function desenhaFps() {
+  const el = $('jogos'); el.innerHTML = '';
   TIPOS.forEach(t => {
-    const d = document.createElement('div');
-    d.className = 'card';
-    d.innerHTML = '<div class="row"><div><div class="nome">' + t.nome + '</div><div class="end">' + t.desc + ' · ' + t.objs.toLocaleString('pt-BR') + ' objetos</div></div>' +
-      '<div class="ping" id="r_' + t.id + '">–</div></div>' +
-      '<div class="acoes"><button class="sec mini" data-t="' + t.id + '">Testar este</button></div>';
-    d.querySelector('button').onclick = () => rodaUm(t);
+    const d = document.createElement('div'); d.className = 'card';
+    d.innerHTML = '<div><div class="n">' + t.nome + '</div><div class="m">' + t.objs.toLocaleString('pt-BR') + ' objetos</div></div><div class="r mut" id="r_' + t.id + '">–</div>';
+    d.onclick = () => rodaUm(t);
     el.appendChild(d);
   });
 }
 async function rodaUm(t) {
-  const out = document.getElementById('r_' + t.id);
-  out.className = 'ping'; out.textContent = 'medindo…';
+  const out = $('r_' + t.id); out.className = 'r mut'; out.textContent = '…';
   try {
-    const r = await medir(t);
-    const [txt, cls] = veredito(r.fps);
-    out.className = 'ping ' + cls;
-    out.innerHTML = r.fps.toFixed(1) + ' FPS<br><small>' + txt + '</small>';
-    return r;
-  } catch (e) { out.className = 'ping off'; out.textContent = 'erro'; return null; }
+    const r = await medir(t), [txt, cls] = veredito(r.fps);
+    out.className = 'r ' + cls; out.innerHTML = r.fps.toFixed(1) + ' FPS<small>' + txt + '</small>';
+  } catch (e) { out.className = 'r bad'; out.textContent = 'erro'; }
 }
-async function rodaTodos() {
-  if (ocupado) return; ocupado = true;
-  const st = document.getElementById('statusTeste'), btn = document.getElementById('rodaTudo');
-  btn.disabled = true; st.textContent = 'Testando. Mantenha o app aberto…';
-  const res = [];
-  for (const t of TIPOS) { const r = await rodaUm(t); if (r) res.push([t, r]); }
-  const bem = res.filter(([, r]) => r.fps >= 30).map(([t]) => t.nome);
-  st.textContent = bem.length ? 'Este celular roda a 30+ FPS: ' + bem.join(', ') + '.' : 'Nenhum tipo chegou a 30 FPS neste teste.';
-  btn.disabled = false; ocupado = false;
-}
-document.getElementById('rodaTudo').onclick = rodaTodos;
-desenhaTeste();
+$('todos').onclick = async () => {
+  if (ocupado) return; ocupado = true; $('todos').disabled = true;
+  for (const t of TIPOS) await rodaUm(t);
+  $('todos').disabled = false; ocupado = false;
+};
 
-carregar(); desenhar();
+render(); desenhaFps();
 </script>
 </body>
 </html>
