@@ -6,7 +6,7 @@
 <title>Tungs Cloud</title>
 <style>
   html,body{margin:0;height:100%;background:#000;overflow:hidden}
-  #f{position:fixed;left:0;top:0;border:0;background:#000;transform-origin:0 0}
+  #f{position:fixed;left:0;top:0;width:100%;height:100%;border:0;background:#000}
 </style>
 </head>
 <body>
@@ -15,15 +15,21 @@
 <script>
 const Q = new URLSearchParams(location.search), ID = Q.get('id') || '';
 const CHAVE = 'tungs_cfg_' + ID;
-const ESC = [100, 85, 70, 50], LIM = [0, 60, 30];
+const ESC = [100, 75, 50], LIM = [0, 60, 30];
 let cfg = { esc: 100, lim: 0, aa: true };
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(CHAVE) || '{}')); } catch (e) {}
 const salva = () => { try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); } catch (e) {} };
-window.__tungsCfg = { cap: cfg.lim, aa: cfg.aa };
+window.__tungsCfg = { cap: cfg.lim, aa: cfg.aa, esc: cfg.esc };
 
 // ---- gancho que roda dentro do jogo, antes de qualquer script dele ----
 const HOOK = '(' + function () {
-  var T = { ev: [] }; parent.__tungsStats = T;
+  var T = { ev: [], dprLeituras: 0 }; parent.__tungsStats = T;
+  var dprBase = window.devicePixelRatio || 1;
+  try {
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () {
+      T.dprLeituras++; return Math.max(0.4, dprBase * parent.__tungsCfg.esc / 100);
+    } });
+  } catch (e) {}
   var raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
   var mapa = {}, nid = 1, ultimo = 0, ultimoReal = 0, due = 0;
   window.requestAnimationFrame = function (cb) {
@@ -37,11 +43,13 @@ const HOOK = '(' + function () {
         if (agora < due - 1.5) { agenda(); return; }
         due += iv;
       } else { due = 0; }
-      var tp = parent.performance.now();
-      if (ultimoReal) { T.ev.push([tp, agora - ultimoReal]); }
+      var tp = parent.performance.now(), ent = null;
+      if (ultimoReal) { ent = [tp, agora - ultimoReal, 0]; T.ev.push(ent); }
       ultimoReal = agora; ultimo = agora; delete mapa[id];
       var lim = tp - 2500; while (T.ev.length && T.ev[0][0] < lim) T.ev.shift();
+      var j0 = performance.now();
       cb(ts);
+      if (ent) ent[2] = performance.now() - j0;
     }
     agenda(); return id;
   };
@@ -63,12 +71,6 @@ function montaDoc(html) {
 }
 
 const f = document.getElementById('f');
-function escala() {
-  const s = cfg.esc / 100, w = innerWidth, h = innerHeight;
-  f.style.width = (w * s) + 'px'; f.style.height = (h * s) + 'px';
-  f.style.transform = s === 1 ? 'none' : 'scale(' + (1 / s) + ')';
-}
-addEventListener('resize', escala);
 
 function lerJogo(id) {
   return new Promise((ok, er) => {
@@ -79,27 +81,35 @@ function lerJogo(id) {
   });
 }
 let html = '';
-function carrega() { escala(); f.srcdoc = montaDoc(html); }
+function carrega() { f.srcdoc = montaDoc(html); }
 
 // ---- medidor ----
 function medidas() {
-  const T = window.__tungsStats; if (!T || !T.ev.length) return { fps: 0, ms: 0, min: 0 };
+  const T = window.__tungsStats; if (!T || !T.ev.length) return { fps: 0, ms: 0, min: 0, js: 0, gar: '' };
   const agora = performance.now(), ult = T.ev.filter(e => e[0] > agora - 1000);
-  if (!ult.length) return { fps: 0, ms: 0, min: 0 };
-  const soma = ult.reduce((a, e) => a + e[1], 0), pior = Math.max.apply(null, T.ev.filter(e => e[0] > agora - 2000).map(e => e[1]));
-  return { fps: ult.length, ms: soma / ult.length, min: pior ? 1000 / pior : 0 };
+  if (!ult.length) return { fps: 0, ms: 0, min: 0, js: 0, gar: '' };
+  const soma = ult.reduce((a, e) => a + e[1], 0), js = ult.reduce((a, e) => a + e[2], 0) / ult.length;
+  const pior = Math.max.apply(null, T.ev.filter(e => e[0] > agora - 2000).map(e => e[1]));
+  const ms = soma / ult.length, fps = ult.length;
+  let gar;
+  if (fps >= 55 || (cfg.lim && fps >= cfg.lim - 2)) gar = 'sem gargalo';
+  else gar = js >= ms * 0.65 ? 'gargalo: CPU do jogo' : 'gargalo: GPU / desenho';
+  return { fps: fps, ms: ms, min: pior ? 1000 / pior : 0, js: js, gar: gar };
 }
 const hud = TungsHUD.criar({
-  logo: () => { location.href = 'index.html'; },
+  chave: 'jogo',
+  home: () => { location.href = 'index.html'; },
   botoes: [
     { simbolo: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>', valor: () => String(medidas().fps), cor: () => { const x = medidas().fps; return x >= 55 ? 'ok' : x >= 30 ? 'warn' : 'bad'; },
-      rotulo: () => { const m = medidas(); return 'FPS ' + m.fps + '  ·  mínimo ' + m.min.toFixed(0) + '  ·  ' + m.ms.toFixed(1) + ' ms'; }, toque: () => {} },
-    { simbolo: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', rotulo: () => 'Resolução ' + cfg.esc + '%',
-      toque: () => { cfg.esc = ESC[(ESC.indexOf(cfg.esc) + 1) % ESC.length]; salva(); escala(); } },
+      rotulo: () => { const m = medidas(); return 'FPS ' + m.fps + '  ·  mín ' + m.min.toFixed(0) + '  ·  CPU do jogo ' + m.js.toFixed(1) + ' ms  ·  ' + m.gar; }, toque: () => {} },
+    { simbolo: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+      rotulo: () => { const T = window.__tungsStats; return 'Resolução ' + cfg.esc + '%' + (T && !T.dprLeituras ? '  (este jogo ignora)' : ''); },
+      toque: () => { cfg.esc = ESC[(ESC.indexOf(cfg.esc) + 1) % ESC.length]; window.__tungsCfg.esc = cfg.esc; salva(); try { f.contentWindow.dispatchEvent(new Event('resize')); } catch (e) {} } },
     { simbolo: '<circle cx="12" cy="13" r="7"/><path d="M12 13V9M9 3h6"/>', rotulo: () => 'Limite de FPS ' + (cfg.lim ? cfg.lim : 'livre'),
       toque: () => { cfg.lim = LIM[(LIM.indexOf(cfg.lim) + 1) % LIM.length]; window.__tungsCfg.cap = cfg.lim; salva(); } },
     { simbolo: '<path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>', rotulo: () => 'Suavização ' + (cfg.aa ? 'ligada' : 'desligada') + ' (reinicia)',
-      toque: () => { cfg.aa = !cfg.aa; window.__tungsCfg.aa = cfg.aa; salva(); carrega(); } }
+      toque: () => { cfg.aa = !cfg.aa; window.__tungsCfg.aa = cfg.aa; salva(); carrega(); } },
+    { simbolo: '<path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/>', rotulo: () => 'Reiniciar o jogo', toque: () => carrega() }
   ]
 });
 setInterval(() => hud.atualizar(), 500);

@@ -308,7 +308,8 @@ const TICKS = [10, 15, 20, 30], NUCS = [1, 2, 4];
 let ultFpsHud = 0;
 const hud = window.TungsHUD && TungsHUD.criar({
   raiz: document.querySelector('.tela'), local: true,
-  logo: () => { location.href = 'index.html'; },
+  chave: 'demo',
+  home: () => { location.href = 'index.html'; },
   botoes: [
     { simbolo: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>', valor: () => String(Math.round(ultFps)),
       cor: () => (ultStats.atrasada ? 'bad' : (ultFps >= 55 ? 'ok' : ultFps >= 30 ? 'warn' : 'bad')),
