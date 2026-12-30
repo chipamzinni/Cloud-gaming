@@ -15,11 +15,13 @@
 <script>
 const Q = new URLSearchParams(location.search), ID = Q.get('id') || '';
 const CHAVE = 'tungs_cfg_' + ID;
-const ESC = [100, 75, 50], LIM = [0, 60, 30];
-let cfg = { esc: 100, lim: 0, aa: true };
+const ESC = [100, 85, 70, 50], LIM = [0, 60, 30];
+const PADRAO = { esc: 100, lim: 0, aa: true, auto: false, cull: false, dist: 0, sombra: 0 };
+let cfg = Object.assign({}, PADRAO);
 try { Object.assign(cfg, JSON.parse(localStorage.getItem(CHAVE) || '{}')); } catch (e) {}
 const salva = () => { try { localStorage.setItem(CHAVE, JSON.stringify(cfg)); } catch (e) {} };
-window.__tungsCfg = { cap: cfg.lim, aa: cfg.aa, esc: cfg.esc };
+window.__tungsCfg = { cap: cfg.lim, aa: cfg.aa, esc: cfg.esc, cull: cfg.cull, dist: cfg.dist, sombra: cfg.sombra };
+const sync = () => { Object.assign(window.__tungsCfg, { cap: cfg.lim, aa: cfg.aa, esc: cfg.esc, cull: cfg.cull, dist: cfg.dist, sombra: cfg.sombra }); salva(); };
 
 // ---- gancho que roda dentro do jogo, antes de qualquer script dele ----
 const HOOK = '(' + function () {
@@ -29,6 +31,69 @@ const HOOK = '(' + function () {
     Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () {
       T.dprLeituras++; return Math.max(0.4, dprBase * parent.__tungsCfg.esc / 100);
     } });
+  } catch (e) {}
+
+  // contador de chamadas de desenho (qualquer jogo WebGL)
+  T.draws = 0; T.drawsQ = 0;
+  ['WebGLRenderingContext', 'WebGL2RenderingContext'].forEach(function (n) {
+    var P = window[n] && window[n].prototype; if (!P) return;
+    ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements'].forEach(function (m) {
+      var o = P[m]; if (!o) return;
+      P[m] = function () { T.draws++; return o.apply(this, arguments); };
+    });
+  });
+  // ---- Three.js: só age se o jogo usar Three ----
+  function renova(sc) { sc.traverse(function (o) { var m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(function (x) { x.needsUpdate = true; }); }); }
+  function corta(sc, cam, c) {
+    var d = c.dist | 0, base = sc.fog && sc.fog.far ? sc.fog.far : null, lim = null;
+    if (d === 1) lim = base ? base * 1.02 : null;
+    else if (d > 1) lim = (base || cam.far || 1000) * (d === 2 ? 0.6 : 0.35);
+    var e = cam.matrixWorld.elements, cx = e[12], cy = e[13], cz = e[14];
+    sc.traverse(function (o) {
+      if (!(o.isMesh || o.isPoints || o.isLine) || o.isSkinnedMesh || o.isInstancedMesh) return;
+      var g = o.geometry; if (!g) return;
+      if (c.cull) { if (o.__fc === undefined) o.__fc = o.frustumCulled; o.frustumCulled = true; }
+      else if (o.__fc !== undefined) { o.frustumCulled = o.__fc; o.__fc = undefined; }
+      if (lim === null) { if (o.__hid) { o.visible = true; o.__hid = false; } return; }
+      if (!g.boundingSphere && g.computeBoundingSphere) g.computeBoundingSphere();
+      var b = g.boundingSphere; if (!b || !isFinite(b.radius)) return;
+      var m = o.matrixWorld.elements, x = b.center.x, y = b.center.y, z = b.center.z;
+      var s = Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]));
+      var wx = m[0] * x + m[4] * y + m[8] * z + m[12], wy = m[1] * x + m[5] * y + m[9] * z + m[13], wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+      var dist = Math.hypot(wx - cx, wy - cy, wz - cz) - b.radius * s;
+      if (dist > lim) { if (o.visible) { o.visible = false; o.__hid = true; } }
+      else if (o.__hid) { o.visible = true; o.__hid = false; }
+    });
+  }
+  function patchThree(TH) {
+    if (!TH || !TH.WebGLRenderer) return;
+    var P = TH.WebGLRenderer.prototype; if (P.__tp) return; P.__tp = 1;
+    var ro = P.render, n = 0;
+    P.render = function (scene, camera) {
+      var c = parent.__tungsCfg, S = parent.__tungsStats, r = this;
+      S.three = true;
+      try {
+        n++;
+        var sm = r.shadowMap, sh = c.sombra | 0;
+        if (sh === 3) { if (sm.enabled) { r.__sPrev = true; sm.enabled = false; r.__sOff = true; renova(scene); } }
+        else {
+          if (r.__sOff) { sm.enabled = r.__sPrev; r.__sOff = false; renova(scene); }
+          if (sh === 0) { if (r.__sAuto) { sm.autoUpdate = r.__sAu; r.__sAuto = false; } }
+          else {
+            if (!r.__sAuto) { r.__sAu = sm.autoUpdate; sm.autoUpdate = false; r.__sAuto = true; }
+            if (n % (sh === 1 ? 2 : 4) === 0) sm.needsUpdate = true;
+          }
+        }
+        if (scene && camera && (c.cull || c.dist || r.__ct) && n % 6 === 0) { corta(scene, camera, c); r.__ct = !!(c.cull || c.dist); }
+      } catch (e) { S.erro3 = String(e); }
+      var out = ro.apply(this, arguments);
+      try { var i = r.info.render; S.calls3 = i.calls; S.tri3 = i.triangles; } catch (e) {}
+      return out;
+    };
+  }
+  window.__tungsPatchThree = patchThree;
+  var _TH; try {
+    Object.defineProperty(window, 'THREE', { configurable: true, get: function () { return _TH; }, set: function (v) { _TH = v; try { patchThree(v); } catch (e) {} } });
   } catch (e) {}
   var raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
   var mapa = {}, nid = 1, ultimo = 0, ultimoReal = 0, due = 0;
@@ -47,6 +112,7 @@ const HOOK = '(' + function () {
       if (ultimoReal) { ent = [tp, agora - ultimoReal, 0]; T.ev.push(ent); }
       ultimoReal = agora; ultimo = agora; delete mapa[id];
       var lim = tp - 2500; while (T.ev.length && T.ev[0][0] < lim) T.ev.shift();
+      T.drawsQ = T.draws; T.draws = 0;
       var j0 = performance.now();
       cb(ts);
       if (ent) ent[2] = performance.now() - j0;
@@ -63,11 +129,23 @@ const HOOK = '(' + function () {
 
 function montaDoc(html) {
   const hook = '<script>' + HOOK + '<\/script>';
-  let m;
-  if ((m = /<head[^>]*>/i.exec(html))) return html.slice(0, m.index + m[0].length) + hook + html.slice(m.index + m[0].length);
-  if ((m = /<html[^>]*>/i.exec(html))) return html.slice(0, m.index + m[0].length) + hook + html.slice(m.index + m[0].length);
-  if ((m = /^\s*<!doctype[^>]*>/i.exec(html))) return html.slice(0, m[0].length) + hook + html.slice(m[0].length);
-  return hook + html;
+  let m, pos = 0, base = html;
+  if ((m = /<head[^>]*>/i.exec(html))) pos = m.index + m[0].length;
+  else if ((m = /<html[^>]*>/i.exec(html))) pos = m.index + m[0].length;
+  else if ((m = /^\s*<!doctype[^>]*>/i.exec(html))) pos = m[0].length;
+  let doc = html.slice(0, pos) + hook + html.slice(pos);
+  // Three.js carregado como módulo: aplica o gancho logo depois do mapa de imports
+  let spec = null, ins = pos + hook.length;
+  const im = /<script[^>]*type=["']importmap["'][^>]*>([\s\S]*?)<\/script>/i.exec(doc);
+  if (im) {
+    try { const j = JSON.parse(im[1]); if (j.imports && j.imports.three) { spec = 'three'; ins = im.index + im[0].length; } } catch (e) {}
+  }
+  if (!spec) { const u = /["'](https?:\/\/[^"'\s]*three[^"'\s]*\.m?js)["']/i.exec(html); if (u && /module|import/i.test(html)) spec = u[1]; }
+  if (spec) {
+    const mod = '<script type="module">import * as T from ' + JSON.stringify(spec) + ';try{window.__tungsPatchThree(T)}catch(e){}<\/script>';
+    doc = doc.slice(0, ins) + mod + doc.slice(ins);
+  }
+  return doc;
 }
 
 const f = document.getElementById('f');
@@ -102,17 +180,111 @@ const hud = TungsHUD.criar({
   botoes: [
     { simbolo: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>', valor: () => String(medidas().fps), cor: () => { const x = medidas().fps; return x >= 55 ? 'ok' : x >= 30 ? 'warn' : 'bad'; },
       rotulo: () => { const m = medidas(); return 'FPS ' + m.fps + '  ·  mín ' + m.min.toFixed(0) + '  ·  CPU do jogo ' + m.js.toFixed(1) + ' ms  ·  ' + m.gar; }, toque: () => {} },
-    { simbolo: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
-      rotulo: () => { const T = window.__tungsStats; return 'Resolução ' + cfg.esc + '%' + (T && !T.dprLeituras ? '  (este jogo ignora)' : ''); },
-      toque: () => { cfg.esc = ESC[(ESC.indexOf(cfg.esc) + 1) % ESC.length]; window.__tungsCfg.esc = cfg.esc; salva(); try { f.contentWindow.dispatchEvent(new Event('resize')); } catch (e) {} } },
-    { simbolo: '<circle cx="12" cy="13" r="7"/><path d="M12 13V9M9 3h6"/>', rotulo: () => 'Limite de FPS ' + (cfg.lim ? cfg.lim : 'livre'),
-      toque: () => { cfg.lim = LIM[(LIM.indexOf(cfg.lim) + 1) % LIM.length]; window.__tungsCfg.cap = cfg.lim; salva(); } },
-    { simbolo: '<path d="M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>', rotulo: () => 'Suavização ' + (cfg.aa ? 'ligada' : 'desligada') + ' (reinicia)',
-      toque: () => { cfg.aa = !cfg.aa; window.__tungsCfg.aa = cfg.aa; salva(); carrega(); } },
+    { simbolo: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>', rotulo: () => 'Painel de otimização', toque: () => painel(true) },
     { simbolo: '<path d="M20 12a8 8 0 1 1-2.5-5.8M20 4v5h-5"/>', rotulo: () => 'Reiniciar o jogo', toque: () => carrega() }
   ]
 });
-setInterval(() => hud.atualizar(), 500);
+
+// ---- painel de otimização ----
+const css = document.createElement('style');
+css.textContent = `
+#pn{position:fixed;top:0;right:0;bottom:0;width:min(360px,94vw);z-index:2147482000;background:rgba(18,19,24,.88);-webkit-backdrop-filter:blur(22px) saturate(1.5);backdrop-filter:blur(22px) saturate(1.5);border-left:1px solid rgba(255,255,255,.12);color:#fff;font:14px -apple-system,system-ui,Roboto,sans-serif;overflow-y:auto;transform:translateX(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1);padding:12px 14px 20px;box-sizing:border-box;-webkit-overflow-scrolling:touch}
+#pn.on{transform:none!important}
+#pn[data-e='1']:not(.on){transform:translateX(-105%)!important}
+#pn h1{font-size:17px;margin:2px 0 10px;display:flex;justify-content:space-between;align-items:center}
+#pn h1 button{background:rgba(255,255,255,.12);border:0;color:#fff;width:30px;height:30px;border-radius:50%;font-size:16px}
+#pn .sec{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#8d93a3;margin:16px 4px 6px}
+#pn .box{background:rgba(255,255,255,.07);border-radius:14px;overflow:hidden}
+#pn .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;min-height:24px}
+#pn .row+.row{border-top:1px solid rgba(255,255,255,.07)}
+#pn .row.dim{opacity:.4;pointer-events:none}
+#pn .rv{color:#8d93a3;font-size:12px}
+#pn .seg{display:flex;background:rgba(0,0,0,.35);border-radius:9px;padding:2px;gap:2px}
+#pn .seg b{font-weight:600;font-size:12px;padding:6px 9px;border-radius:7px;color:#c5c9d6;white-space:nowrap}
+#pn .seg b.on{background:#4a4f63;color:#fff}
+#pn .sw{width:44px;height:26px;border-radius:13px;background:rgba(255,255,255,.18);position:relative;transition:background .2s;flex:none}
+#pn .sw i{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+#pn .sw.on{background:#34c77b}#pn .sw.on i{transform:translateX(18px)}
+#pn .big{display:flex;align-items:baseline;gap:12px;padding:12px}
+#pn .big .n{font-size:38px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+#pn .big .n.ok{color:#3ddc97}#pn .big .n.warn{color:#f5b84a}#pn .big .n.bad{color:#ff6b6b}
+#pn .chips{display:flex;flex-wrap:wrap;gap:6px 12px;color:#aab0c0;font-size:12px}
+#pn .chips span b{color:#fff;font-weight:600}
+`;
+document.head.appendChild(css);
+const pn = document.createElement('div'); pn.id = 'pn'; document.body.appendChild(pn);
+function painel(v) {
+  if (v) { hud.fecha(); const esq = hud.raiz.dataset.lado === 'd'; pn.style.right = esq ? 'auto' : '0'; pn.style.left = esq ? '0' : 'auto'; pn.style.borderLeft = esq ? '0' : ''; pn.style.borderRight = esq ? '1px solid rgba(255,255,255,.12)' : '0'; pn.style.transform = ''; pn.dataset.e = esq ? '1' : ''; }
+  pn.classList.toggle('on', v); if (v) desenha();
+}
+const tr = () => !!(window.__tungsStats && window.__tungsStats.three);
+const PERFIS = {
+  Original: Object.assign({}, PADRAO),
+  Equilibrado: Object.assign({}, PADRAO, { auto: true, cull: true, dist: 1, sombra: 1 }),
+  Máximo: Object.assign({}, PADRAO, { esc: 85, auto: true, aa: false, cull: true, dist: 2, sombra: 2 })
+};
+function perfilAtual() { for (const k in PERFIS) { if (Object.keys(PADRAO).every(c => PERFIS[k][c] === cfg[c])) return k; } return ''; }
+function aplica(k, v, reinicia) {
+  cfg[k] = v; sync();
+  if (k === 'esc') { try { f.contentWindow.dispatchEvent(new Event('resize')); } catch (e) {} }
+  if (reinicia) carrega();
+  desenha();
+}
+function seg(nome, k, ops, reinicia) {
+  return '<div class="row"><span>' + nome + '</span><div class="seg">' + ops.map(o => '<b data-k="' + k + '" data-v="' + o[1] + '"' + (reinicia ? ' data-r="1"' : '') + (cfg[k] === o[1] ? ' class="on"' : '') + '>' + o[0] + '</b>').join('') + '</div></div>';
+}
+function sw(nome, k, reinicia) {
+  return '<div class="row" data-k="' + k + '" data-v="' + (!cfg[k]) + '"' + (reinicia ? ' data-r="1"' : '') + '><span>' + nome + '</span><div class="sw' + (cfg[k] ? ' on' : '') + '"><i></i></div></div>';
+}
+function desenha() {
+  pn.innerHTML = '<h1>Painel <button data-x="1">✕</button></h1><div id="pst"></div><div id="pct"></div>';
+  stats(); ctl();
+}
+function stats() {
+  const m = medidas(), T = window.__tungsStats || {}, cls = m.fps >= 55 ? 'ok' : m.fps >= 30 ? 'warn' : 'bad';
+  const dr = T.calls3 != null ? T.calls3 : (T.drawsQ || 0);
+  const el = document.getElementById('pst'); if (!el) return;
+  el.innerHTML = '<div class="box"><div class="big"><div class="n ' + cls + '">' + m.fps + '</div><div class="chips"><span>mín <b>' + m.min.toFixed(0) + '</b></span><span>CPU <b>' + m.js.toFixed(1) + ' ms</b></span><span>desenhos <b>' + dr + '</b></span>' + (T.tri3 ? '<span>triângulos <b>' + (T.tri3 > 9999 ? (T.tri3 / 1000).toFixed(0) + ' mil' : T.tri3) + '</b></span>' : '') + '<span><b>' + m.gar.replace('gargalo: ', '') + '</b></span></div></div></div>';
+}
+function ctl() {
+  const t3 = tr(), d3 = t3 ? '' : ' dim', T = window.__tungsStats || {};
+  document.getElementById('pct').innerHTML =
+    '<div class="sec">Perfil</div><div class="box"><div class="row"><div class="seg" style="width:100%">' + Object.keys(PERFIS).map(k => '<b data-p="' + k + '" style="flex:1;text-align:center"' + (perfilAtual() === k ? ' class="on"' : '') + '>' + k + '</b>').join('') + '</div></div></div>' +
+    '<div class="sec">Imagem</div><div class="box">' +
+      seg('Resolução', 'esc', ESC.map(x => [x + '%', x])) +
+      sw('Resolução automática', 'auto') +
+      sw('Suavização', 'aa', true) +
+    '</div>' +
+    '<div class="sec">Taxa</div><div class="box">' + seg('Limite de FPS', 'lim', [['Livre', 0], ['60', 60], ['30', 30]]) + '</div>' +
+    '<div class="sec">Cena 3D ' + (t3 ? '' : '<span class="rv">· não detectada</span>') + '</div><div class="box' + d3 + '">' +
+      '<div class="' + d3 + '">' + sw('Corte de câmera', 'cull') + '</div>' +
+      seg('Distância', 'dist', [['Off', 0], ['Segura', 1], ['Média', 2], ['Curta', 3]]) +
+      seg('Sombras', 'sombra', [['Normal', 0], ['½', 1], ['¼', 2], ['Off', 3]]) +
+    '</div>' +
+    (T && !T.dprLeituras ? '<div class="sec">Resolução: este jogo ignora</div>' : '');
+}
+pn.addEventListener('click', e => {
+  const t = e.target.closest('[data-k],[data-p],[data-x]'); if (!t) return;
+  if (t.dataset.x) { painel(false); return; }
+  if (t.dataset.p) { Object.assign(cfg, PERFIS[t.dataset.p]); sync(); try { f.contentWindow.dispatchEvent(new Event('resize')); } catch (er) {} carrega(); desenha(); return; }
+  let v = t.dataset.v; v = v === 'true' ? true : v === 'false' ? false : Number(v);
+  aplica(t.dataset.k, v, !!t.dataset.r);
+});
+document.addEventListener('pointerdown', e => { if (pn.classList.contains('on') && !pn.contains(e.target) && !hud.raiz.contains(e.target)) painel(false); });
+
+// resolução automática
+let estavel = 0, topo = 100;
+setInterval(() => {
+  if (!cfg.auto) { estavel = 0; return; }
+  const T = window.__tungsStats; if (!T || !T.dprLeituras) return;
+  const m = medidas(); if (!m.fps) return;
+  const alvo = cfg.lim || 60;
+  if (m.fps < alvo * 0.88 && cfg.esc > 50) { cfg.esc = Math.max(50, cfg.esc - 10); estavel = 0; sync(); try { f.contentWindow.dispatchEvent(new Event('resize')); } catch (e) {} }
+  else if (m.fps >= alvo - 2) { if (++estavel >= 10 && cfg.esc < 100) { cfg.esc = Math.min(100, cfg.esc + 5); estavel = 0; sync(); try { f.contentWindow.dispatchEvent(new Event('resize')); } catch (e) {} } }
+  else estavel = 0;
+  if (pn.classList.contains('on')) stats();
+}, 1000);
+setInterval(() => { hud.atualizar(); if (pn.classList.contains('on')) stats(); }, 700);
 
 lerJogo(ID).then(g => {
   if (!g) { location.href = 'index.html'; return; }

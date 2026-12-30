@@ -110,7 +110,7 @@
       hub.addEventListener('pointerup', function () { solta(false); });
       hub.addEventListener('pointercancel', function () { solta(true); });
 
-      return { atualizar: function () { if (aberto) itens.forEach(pinta); }, aberto: function () { return aberto; }, raiz: root };
+      return { atualizar: function () { if (aberto) itens.forEach(pinta); }, fecha: function () { mostraHub(false); }, aberto: function () { return aberto; }, raiz: root };
     }
   };
 })();
